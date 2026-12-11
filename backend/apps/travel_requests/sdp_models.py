@@ -15,6 +15,7 @@ from decimal import Decimal
 from django.db import models
 
 from core.models import BaseModel
+from core.pagamentos import DadosPagamento
 
 
 class DocumentSequence(BaseModel):
@@ -162,7 +163,7 @@ class QuotaConfirmation(BaseModel):
         verbose_name = 'Confirmação de cota'
 
 
-class TravelAgency(BaseModel):
+class TravelAgency(DadosPagamento, BaseModel):
     """Agência de turismo. Hoje, no CNPMF, Ideias Turismo Ltda."""
     name = models.CharField(max_length=200)
     unit = models.CharField(max_length=20, default='CNPMF')
@@ -174,6 +175,7 @@ class TravelAgency(BaseModel):
         max_digits=5, decimal_places=2, default=0, verbose_name='Desconto internacional (%)',
     )
     is_example = models.BooleanField(default=False)
+    bank_info = models.CharField(max_length=120, blank=True, verbose_name='Dados bancários')
 
     class Meta:
         db_table = 'sdp_agencies'
@@ -305,7 +307,7 @@ class CreditLetter(BaseModel):
         return (self.gross_amount or 0) - (self.irrf or 0) - (self.inss or 0) - (self.iss or 0)
 
 
-class PaymentAuthorizationDoc(BaseModel):
+class PaymentAuthorizationDoc(DadosPagamento, BaseModel):
     """Autorização de pagamento (passagem ou diária)."""
     number = models.CharField(max_length=25, unique=True, blank=True)
     credit_letter = models.ForeignKey(
@@ -323,7 +325,7 @@ class PaymentAuthorizationDoc(BaseModel):
         verbose_name = 'Autorização de pagamento'
 
 
-class PaymentRequestDoc(BaseModel):
+class PaymentRequestDoc(DadosPagamento, BaseModel):
     """Solicitar pagamento (diárias da AV ou fatura). Pode ser excluída ou ter a suspensão desfeita."""
 
     class Status(models.TextChoices):

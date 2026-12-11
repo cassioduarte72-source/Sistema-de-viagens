@@ -48,6 +48,10 @@ export default function AutorizacaoViagem({ trip, onClose }) {
           <div className="sdp-row"><div className="lbl">Cargo:</div><div className="val plain">{fav.position || '—'}</div></div>
           <div className="sdp-row"><div className="lbl">Unidade:</div><div className="val plain">{ORDENADOR.unidade}</div></div>
           <div className="sdp-row"><div className="lbl">Dados Bancários:</div><div className="val plain">{fav.bank_info || '—'}</div></div>
+          <div className="sdp-row"><div className="lbl">Forma de pagamento:</div>
+            <div className="val plain">{fav.payment_method === 'PIX'
+              ? `PIX (${fav.pix_key_type || '—'}) ${fav.pix_key || '—'} — ${fav.pix_holder_name || '—'} / ${fav.pix_holder_document || '—'}`
+              : 'Conta bancária'}</div></div>
         </div>
 
         {/* Ordenador / Custo */}

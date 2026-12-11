@@ -7,6 +7,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
 from core.models import BaseModel
+from core.pagamentos import DadosPagamento
 
 
 class Destination(BaseModel):
@@ -584,7 +585,7 @@ class ResearchActivity(BaseModel):
         return f'{self.code} — {self.description[:60]}'
 
 
-class TravelBeneficiary(BaseModel):
+class TravelBeneficiary(DadosPagamento, BaseModel):
     """
     Favorecido de uma viagem (bloco 'Favorecidos' do SAGU).
     Relação 1:N — uma viagem pode ter vários favorecidos, cada um com

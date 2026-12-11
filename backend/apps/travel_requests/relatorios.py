@@ -157,7 +157,9 @@ def planilha_anual(ano: int) -> bytes:
         'Saída', 'Retorno', 'Roteiro', 'Ônus', 'Projeto / patrocinador',
         'Atividade', 'Empenho', 'Processo SEI', 'OB', 'AP',
         'Diárias e adicionais (R$)', 'Outros adiantamentos (R$)', 'Combustível (R$)',
-        'Valor considerado (R$)', 'Veículo', 'Exemplo',
+        'Valor considerado (R$)', 'Veículo',
+        'Forma de pagamento', 'Tipo chave PIX', 'Chave PIX', 'Titular PIX', 'Documento do titular',
+        'Exemplo',
     ]
     aba.append(cabecalho)
     for celula in aba[1]:
@@ -180,6 +182,7 @@ def planilha_anual(ano: int) -> bytes:
             for a in alocacoes
         )
         combustivel = sum((f.total_value or Decimal('0') for f in viagem.fuelings.all()), Decimal('0'))
+        pagador = next((b for b in favorecidos if b.payment_method == 'PIX'), favorecidos[0] if favorecidos else None)
         diarias = viagem.total_beneficiaries_value or Decimal('0')
         outros = sum((a.value or Decimal('0') for a in viagem.advances.all()), Decimal('0'))
         aba.append([
@@ -203,6 +206,11 @@ def planilha_anual(ano: int) -> bytes:
             float(combustivel),
             float(custo_viagem(viagem)),
             veiculos,
+            pagador.get_payment_method_display() if pagador else '',
+            pagador.get_pix_key_type_display() if pagador and pagador.pix_key_type else '',
+            pagador.pix_key if pagador else '',
+            pagador.pix_holder_name if pagador else '',
+            pagador.pix_holder_document if pagador else '',
             'sim' if viagem.is_example else '',
         ])
     for coluna in aba.columns:

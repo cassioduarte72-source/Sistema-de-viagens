@@ -156,7 +156,13 @@ Papéis: solicitante, chefia (`SUPERVISOR`, e só a chefia do solicitante quando
 | Frota | Filtro “com veículo da empresa” | Agenda, motorista, odômetro | Agenda, CNH, abastecimento, odômetro |
 | Orçamento por atividade | Plano, centro, fonte, cota | Não | Linha orçamentária (reserva, consumo, liberação) e a cota da unidade |
 
-## 6. Onde ajustar sem reescrever o fluxo
+## 6. PIX
+
+A forma de pagamento é conta bancária ou PIX, no favorecido (empregado e colaborador), no fornecedor, na agência e nos documentos de autorização e solicitação de pagamento. O favorecido da viagem guarda uma cópia, usada no adiantamento, no acerto da prestação de contas, na autorização de viagem e na planilha anual.
+
+Campos: tipo da chave (CPF, CNPJ, e-mail, telefone ou aleatória), a chave, o nome do titular e o CPF ou CNPJ do titular. A chave é conferida conforme o tipo: dígitos verificadores de CPF e CNPJ, e-mail, telefone no formato +55 com DDD, ou UUID na chave aleatória. Conta bancária não exige chave.
+
+## 7. Onde ajustar sem reescrever o fluxo
 
 - Tabela de diárias e prazos: `SystemConfig` (seção 1).
 - Alçada do SDP: `SdpApprovalRule.when`, quando o gatilho for conhecido.

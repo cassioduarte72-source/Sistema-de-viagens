@@ -208,6 +208,10 @@ export default function PrestacaoContas() {
             <dt>Total de Diárias</dt><dd className="mono">{money(pcv.total_diarias)}</dd>
             <dt>Total Despesas Aprovadas</dt><dd className="mono">{money(pcv.total_despesas_aprovadas)}</dd>
             <dt>Valor Total da Viagem</dt><dd className="mono"><strong>{money(pcv.valor_total_viagem)}</strong></dd>
+            <dt>Pagamento do favorecido</dt>
+            <dd>{pcv.trip.pagamento?.forma === 'PIX'
+              ? `PIX ${pcv.trip.pagamento.pix_tipo_rotulo || pcv.trip.pagamento.pix_tipo}: ${pcv.trip.pagamento.pix_chave} — ${pcv.trip.pagamento.pix_titular} (${pcv.trip.pagamento.pix_documento})`
+              : `Conta bancária${pcv.trip.pagamento?.banco ? ` — ${pcv.trip.pagamento.banco}` : ''}`}</dd>
             <dt>Adiantamento Realizado</dt>
             <dd>
               {editavel ? (

@@ -24,8 +24,10 @@ from apps.travel_requests.views import (
     SponsorViewSet, ResourceLineViewSet, FlightTicketViewSet, AdvanceViewSet,
 )
 from apps.travel_requests.relatorios import RelatorioViewSet
-from apps.travel_requests.sdp_views import SdpViewSet
-from apps.users.views import FavorecidoViewSet
+from apps.travel_requests.sdp_views import (
+    AgencyViewSet, PaymentAuthorizationViewSet, PaymentRequestViewSet, SdpViewSet,
+)
+from apps.users.views import FavorecidoViewSet, FornecedorViewSet
 from apps.fleet.views import FuelingViewSet
 
 router = DefaultRouter()
@@ -48,7 +50,11 @@ router.register(r'tickets', FlightTicketViewSet, basename='ticket')
 router.register(r'advances', AdvanceViewSet, basename='advance')
 router.register(r'relatorios', RelatorioViewSet, basename='relatorio')
 router.register(r'sdp', SdpViewSet, basename='sdp')
+router.register(r'agencias', AgencyViewSet, basename='agencia')
+router.register(r'autorizacoes-pagamento', PaymentAuthorizationViewSet, basename='autorizacao-pagamento')
+router.register(r'solicitacoes-pagamento', PaymentRequestViewSet, basename='solicitacao-pagamento')
 router.register(r'favorecidos-cadastro', FavorecidoViewSet, basename='favorecido')
+router.register(r'fornecedores', FornecedorViewSet, basename='fornecedor')
 router.register(r'fleet/abastecimentos', FuelingViewSet, basename='fueling')
 
 urlpatterns = [

@@ -6,8 +6,8 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Favorecido
-from .serializers import UserProfileDetailSerializer, FavorecidoSerializer
+from .models import Favorecido, Fornecedor
+from .serializers import UserProfileDetailSerializer, FavorecidoSerializer, FornecedorSerializer
 
 
 @api_view(['GET'])
@@ -58,6 +58,32 @@ class FavorecidoViewSet(viewsets.ModelViewSet):
     def _exige_cadastro(self):
         if self.request.user.profile.profile_role not in ('ADMIN', 'SIL', 'FINANCE'):
             raise PermissionDenied('Cadastro de pessoas restrito ao SLT, ao SOF e ao administrador.')
+
+    def perform_create(self, serializer):
+        self._exige_cadastro()
+        serializer.save()
+
+    def perform_update(self, serializer):
+        self._exige_cadastro()
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._exige_cadastro()
+        instance.delete()
+
+
+class FornecedorViewSet(viewsets.ModelViewSet):
+    """Fornecedores com conta bancária ou PIX."""
+    serializer_class = FornecedorSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['active', 'payment_method', 'is_example']
+
+    def get_queryset(self):
+        return Fornecedor.objects.all().order_by('name')
+
+    def _exige_cadastro(self):
+        if self.request.user.profile.profile_role not in ('ADMIN', 'SIL', 'FINANCE'):
+            raise PermissionDenied('Cadastro de fornecedores restrito ao SLT, ao SOF e ao administrador.')
 
     def perform_create(self, serializer):
         self._exige_cadastro()

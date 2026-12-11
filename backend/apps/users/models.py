@@ -7,6 +7,7 @@ matrícula, vínculo, papel no sistema e cadeia hierárquica (supervisor).
 from django.contrib.auth.models import User
 from django.db import models
 from core.models import BaseModel
+from core.pagamentos import DadosPagamento
 
 
 class UserProfile(BaseModel):
@@ -75,7 +76,7 @@ class UserProfile(BaseModel):
         )
 
 
-class Favorecido(BaseModel):
+class Favorecido(DadosPagamento, BaseModel):
     """
     Cadastro de pessoas (favorecidos) — representa o banco de pessoas do SAGU,
     do qual o campo 'Favorecido' da solicitação é buscado. Enquanto o SAV opera
@@ -118,3 +119,21 @@ class Favorecido(BaseModel):
 
     def __str__(self):
         return f'{self.full_name} ({self.registration_number})'
+
+
+class Fornecedor(DadosPagamento, BaseModel):
+    """Fornecedor com conta bancária ou PIX, quando o pagamento não é ao viajante."""
+    name = models.CharField(max_length=200, verbose_name='Nome')
+    document = models.CharField(max_length=18, blank=True, verbose_name='CNPJ ou CPF')
+    bank_info = models.CharField(max_length=120, blank=True, verbose_name='Dados bancários')
+    active = models.BooleanField(default=True, verbose_name='Ativo')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
+
+    class Meta:
+        db_table = 'fornecedores'
+        verbose_name = 'Fornecedor'
+        verbose_name_plural = 'Fornecedores'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name

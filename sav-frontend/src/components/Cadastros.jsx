@@ -10,23 +10,34 @@ const ABAS = [
   ['veiculos', 'Veículos'],
   ['motoristas', 'Motoristas'],
   ['pessoas', 'Colaboradores e liberados'],
+  ['fornecedores', 'Fornecedores'],
+  ['agencias', 'Agências'],
   ['patrocinadores', 'Patrocinadores'],
   ['projetos', 'Projetos externos'],
   ['combustivel', 'Abastecimento'],
 ];
+const TIPOS_PIX = [
+  ['', '—'], ['CPF', 'CPF'], ['CNPJ', 'CNPJ'], ['EMAIL', 'E-mail'],
+  ['PHONE', 'Telefone'], ['RANDOM', 'Aleatória'],
+];
+const FORMAS = [['BANK', 'Conta bancária'], ['PIX', 'PIX']];
 
 export default function Cadastros() {
   const [aba, setAba] = useState('veiculos');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
-  const [listas, setListas] = useState({ veiculos: [], motoristas: [], pessoas: [], patrocinadores: [], projetos: [] });
+  const [listas, setListas] = useState({
+    veiculos: [], motoristas: [], pessoas: [], patrocinadores: [], projetos: [],
+    fornecedores: [], agencias: [],
+  });
 
   function carregar() {
     Promise.all([
       api.vehicles(), api.drivers(), api.listarFavorecidos(),
       api.listarPatrocinadores(), api.listarProjetos(),
-    ]).then(([veiculos, motoristas, pessoas, patrocinadores, projetos]) => {
-      setListas({ veiculos, motoristas, pessoas, patrocinadores, projetos });
+      api.listarFornecedores(), api.listarAgencias(),
+    ]).then(([veiculos, motoristas, pessoas, patrocinadores, projetos, fornecedores, agencias]) => {
+      setListas({ veiculos, motoristas, pessoas, patrocinadores, projetos, fornecedores, agencias });
     }).catch((e) => setError(firstError(e)));
   }
   useEffect(carregar, []);
@@ -69,17 +80,65 @@ export default function Cadastros() {
       )}
       {aba === 'pessoas' && (
         <Bloco titulo="Colaboradores e usuários liberados"
-          itens={listas.pessoas.filter((p) => p.person_type !== 'EMPLOYEE').map((p) => `${p.full_name} · ${p.person_type_display}${p.is_example ? ' · exemplo' : ''}`)}
+          itens={listas.pessoas.filter((p) => p.person_type !== 'EMPLOYEE').map((p) => `${p.full_name} · ${p.person_type_display}${p.payment_method === 'PIX' ? ` · PIX ${p.pix_key}` : ''}${p.is_example ? ' · exemplo' : ''}`)}
           onSubmit={(f) => enviar(() => api.criarFavorecido({
             full_name: f.full_name, person_type: f.person_type || 'COLLABORATOR',
             registration_number: f.registration_number, cpf: f.cpf, email: f.email,
+            bank_info: f.bank_info || '', payment_method: f.payment_method || 'BANK',
+            pix_key_type: f.pix_key_type || '', pix_key: f.pix_key || '',
+            pix_holder_name: f.pix_holder_name || '', pix_holder_document: f.pix_holder_document || '',
             unit: 'CNPMF', is_example: f.is_example === 'on', active: true,
           }))}
           campos={[
             ['full_name', 'Nome'], ['registration_number', 'Matrícula'],
-            ['cpf', 'CPF'], ['email', 'E-mail'],
+            ['cpf', 'CPF', 'text', true], ['email', 'E-mail', 'text', true],
+            ['bank_info', 'Conta bancária', 'text', true],
+            ['pix_holder_name', 'Titular do PIX', 'text', true],
+            ['pix_holder_document', 'CPF/CNPJ do titular', 'text', true],
+            ['pix_key', 'Chave PIX', 'text', true],
           ]}
-          selects={[['person_type', 'Vínculo', [['COLLABORATOR', 'Colaborador'], ['RELEASED', 'Usuário liberado']]]]}
+          selects={[
+            ['person_type', 'Vínculo', [['COLLABORATOR', 'Colaborador'], ['RELEASED', 'Usuário liberado']]],
+            ['payment_method', 'Forma de pagamento', FORMAS],
+            ['pix_key_type', 'Tipo da chave', TIPOS_PIX],
+          ]}
+          checks={[['is_example', 'Exemplo']]} />
+      )}
+      {aba === 'fornecedores' && (
+        <Bloco titulo="Fornecedores" itens={(listas.fornecedores || []).map((p) => `${p.name}${p.payment_method === 'PIX' ? ` · PIX ${p.pix_key}` : ''}`)}
+          onSubmit={(f) => enviar(() => api.criarFornecedor({
+            name: f.name, document: f.document || '', bank_info: f.bank_info || '',
+            payment_method: f.payment_method || 'BANK', pix_key_type: f.pix_key_type || '',
+            pix_key: f.pix_key || '', pix_holder_name: f.pix_holder_name || '',
+            pix_holder_document: f.pix_holder_document || '', active: true,
+            is_example: f.is_example === 'on',
+          }))}
+          campos={[
+            ['name', 'Nome'], ['document', 'CNPJ ou CPF', 'text', true],
+            ['bank_info', 'Conta bancária', 'text', true],
+            ['pix_holder_name', 'Titular do PIX', 'text', true],
+            ['pix_holder_document', 'CPF/CNPJ do titular', 'text', true],
+            ['pix_key', 'Chave PIX', 'text', true],
+          ]}
+          selects={[['payment_method', 'Forma de pagamento', FORMAS], ['pix_key_type', 'Tipo da chave', TIPOS_PIX]]}
+          checks={[['is_example', 'Exemplo']]} />
+      )}
+      {aba === 'agencias' && (
+        <Bloco titulo="Agências de turismo" itens={(listas.agencias || []).map((p) => `${p.name}${p.payment_method === 'PIX' ? ` · PIX ${p.pix_key}` : ''}`)}
+          onSubmit={(f) => enviar(() => api.criarAgencia({
+            name: f.name, bank_info: f.bank_info || '',
+            payment_method: f.payment_method || 'BANK', pix_key_type: f.pix_key_type || '',
+            pix_key: f.pix_key || '', pix_holder_name: f.pix_holder_name || '',
+            pix_holder_document: f.pix_holder_document || '', active: true,
+            is_example: f.is_example === 'on',
+          }))}
+          campos={[
+            ['name', 'Nome'], ['bank_info', 'Conta bancária', 'text', true],
+            ['pix_holder_name', 'Titular do PIX', 'text', true],
+            ['pix_holder_document', 'CPF/CNPJ do titular', 'text', true],
+            ['pix_key', 'Chave PIX', 'text', true],
+          ]}
+          selects={[['payment_method', 'Forma de pagamento', FORMAS], ['pix_key_type', 'Tipo da chave', TIPOS_PIX]]}
           checks={[['is_example', 'Exemplo']]} />
       )}
       {aba === 'patrocinadores' && (
@@ -122,10 +181,10 @@ function Bloco({ titulo, itens, onSubmit, campos, checks = [], selects = [] }) {
         {itens.length === 0 && <li>Nenhum registro.</li>}
       </ul>
       <form onSubmit={handle} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        {campos.map(([name, label, type]) => (
+        {campos.map(([name, label, type, opcional]) => (
           <div className="field" key={name} style={{ minWidth: 140 }}>
             <label>{label}</label>
-            <input name={name} type={type || 'text'} required={name !== 'year' && name !== 'email'} />
+            <input name={name} type={type || 'text'} required={!opcional && name !== 'year' && name !== 'email'} />
           </div>
         ))}
         {selects.map(([name, label, opcoes]) => (

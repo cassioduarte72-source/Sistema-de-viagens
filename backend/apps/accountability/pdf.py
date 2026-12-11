@@ -109,6 +109,10 @@ def build_pcv_pdf(report):
                                    f'{(b.registration_number if b else "—")} / {(b.cpf if b else "—")}'),
         ('Cargo / Unidade', f'{(b.position if b else "—")} / CNPMF'),
         ('Dados Bancários', (b.bank_info if b else '—')),
+        ('Pagamento', (
+            f'PIX {b.get_pix_key_type_display()} {b.pix_key} — {b.pix_holder_name} ({b.pix_holder_document})'
+            if b and b.payment_method == 'PIX' else 'Conta bancária'
+        )),
     ]))
     el.append(Spacer(1, 5))
 

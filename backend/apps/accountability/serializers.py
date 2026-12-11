@@ -4,6 +4,23 @@ from apps.users.serializers import UserProfileSummarySerializer
 from .models import AccountabilityReport, ExpenseItem, AccountabilityRouting, ExpenseReceipt
 
 
+def _pagamento(travel):
+    """Forma de pagamento do primeiro favorecido, usada no adiantamento e no acerto."""
+    favorecido = travel.beneficiaries.first()
+    if favorecido is None:
+        return None
+    return {
+        'forma': favorecido.payment_method,
+        'forma_rotulo': favorecido.get_payment_method_display(),
+        'banco': favorecido.bank_info,
+        'pix_tipo': favorecido.pix_key_type,
+        'pix_tipo_rotulo': favorecido.get_pix_key_type_display() if favorecido.pix_key_type else '',
+        'pix_chave': favorecido.pix_key,
+        'pix_titular': favorecido.pix_holder_name,
+        'pix_documento': favorecido.pix_holder_document,
+    }
+
+
 class ExpenseReceiptSerializer(serializers.ModelSerializer):
     class Meta:
         model = ExpenseReceipt
@@ -60,6 +77,7 @@ class AccountabilityReportSerializer(serializers.ModelSerializer):
             'departure_date': t.departure_date,
             'return_date': t.return_date,
             'vencimento_pcv': prazo,
+            'pagamento': _pagamento(t),
             'sei_process': t.sei_process,
             'empenho': t.commitment_number,
         }

@@ -260,6 +260,11 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
           email: favorecido.email || '',
           position: favorecido.position || '',
           bank_info: favorecido.bank_info || '',
+          payment_method: favorecido.payment_method || 'BANK',
+          pix_key_type: favorecido.pix_key_type || '',
+          pix_key: favorecido.pix_key || '',
+          pix_holder_name: favorecido.pix_holder_name || '',
+          pix_holder_document: favorecido.pix_holder_document || '',
           start_date: d.start_date || form.departure_date,
           end_date: d.end_date || form.return_date,
           city: d.city,
@@ -398,6 +403,10 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
           <div className="val plain">{favorecido?.address || '—'}</div></div>
         <div className="sdp-row"><div className="lbl">Dados Bancários:</div>
           <div className="val plain">{favorecido?.bank_info || '—'}</div></div>
+        <div className="sdp-row"><div className="lbl">Pagamento:</div>
+          <div className="val plain">{favorecido?.payment_method === 'PIX'
+            ? `PIX ${favorecido.pix_key_type || ''} ${favorecido.pix_key || ''} — ${favorecido.pix_holder_name || ''}`
+            : 'Conta bancária'}</div></div>
       </div>
 
       {/* Ordenador da Despesa — fixo (unidade CNPMF) */}

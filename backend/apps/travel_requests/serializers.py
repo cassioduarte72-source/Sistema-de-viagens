@@ -354,7 +354,8 @@ class TravelBeneficiarySerializer(serializers.ModelSerializer):
                     )
                 })
         self._validar_diaria_embrapa(data)
-        return data
+        from apps.users.serializers import validar_pix
+        return validar_pix(self, data)
 
     def _validar_diaria_embrapa(self, data):
         """Tabela de 01/05/2025 e teto de hospedagem. Linha incompleta (sem valor) passa."""

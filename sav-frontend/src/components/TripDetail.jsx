@@ -255,7 +255,11 @@ export default function TripDetail({ tripId, user, onBack }) {
               <tbody>
                 {trip.beneficiaries.map((b) => (
                   <tr key={b.id}>
-                    <td>{b.full_name}{b.is_driver ? ' · motorista' : ''}</td>
+                    <td>{b.full_name}{b.is_driver ? ' · motorista' : ''}
+                      <div className="hint">{b.payment_method === 'PIX'
+                        ? `PIX ${b.pix_key_type}: ${b.pix_key}`
+                        : 'Conta bancária'}</div>
+                    </td>
                     <td className="mono">{fmt(b.start_date)} – {fmt(b.end_date)}</td>
                     <td className="mono">{b.daily_quantity} × {money(b.daily_rate)}</td>
                     <td className="mono">{money(b.hotel_value)}</td>

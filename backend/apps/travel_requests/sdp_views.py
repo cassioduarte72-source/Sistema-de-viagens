@@ -1,13 +1,17 @@
 """Endpoints do SDP: fase da SV, cota, numeração e relatórios salvos."""
 from decimal import Decimal, InvalidOperation
 
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.users.serializers import validar_pix
 from .models import TravelRequest
-from .sdp_models import QuotaType, SavedReport, TaxParameter, UnitQuota
+from .sdp_models import (
+    PaymentAuthorizationDoc, PaymentRequestDoc, QuotaType, SavedReport,
+    TaxParameter, TravelAgency, UnitQuota,
+)
 from .sdp_servico import (
     ROTULOS_SV, confirmar_cota, executar_relatorio, mudar_fase_sv,
     proximo_numero, retornar_fase_anterior,
@@ -117,3 +121,49 @@ class SdpViewSet(viewsets.ViewSet):
             {'id': str(t.id), 'codigo': t.code, 'nome': t.name}
             for t in QuotaType.objects.filter(active=True)
         ])
+
+
+class _PixSerializer(serializers.ModelSerializer):
+    def validate(self, data):
+        data = super().validate(data)
+        return validar_pix(self, data)
+
+
+class AgencySerializer(_PixSerializer):
+    class Meta:
+        model = TravelAgency
+        fields = '__all__'
+
+
+class PaymentAuthorizationSerializer(_PixSerializer):
+    class Meta:
+        model = PaymentAuthorizationDoc
+        fields = '__all__'
+
+
+class PaymentRequestSerializer(_PixSerializer):
+    class Meta:
+        model = PaymentRequestDoc
+        fields = '__all__'
+
+
+class AgencyViewSet(viewsets.ModelViewSet):
+    queryset = TravelAgency.objects.all().order_by('name')
+    serializer_class = AgencySerializer
+    permission_classes = [IsAuthenticated]
+
+
+class PaymentAuthorizationViewSet(viewsets.ModelViewSet):
+    """Autorização de pagamento, com conta bancária ou PIX do favorecido, fornecedor ou agência."""
+    queryset = PaymentAuthorizationDoc.objects.all()
+    serializer_class = PaymentAuthorizationSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['travel_request', 'payment_method']
+
+
+class PaymentRequestViewSet(viewsets.ModelViewSet):
+    """Solicitação de pagamento, com a mesma forma (conta ou PIX) da autorização."""
+    queryset = PaymentRequestDoc.objects.all()
+    serializer_class = PaymentRequestSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['authorization', 'payment_method', 'status']
