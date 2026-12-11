@@ -24,6 +24,7 @@ from apps.travel_requests.views import (
     SponsorViewSet, ResourceLineViewSet, FlightTicketViewSet, AdvanceViewSet,
 )
 from apps.travel_requests.relatorios import RelatorioViewSet
+from apps.travel_requests.sdp_views import SdpViewSet
 from apps.users.views import FavorecidoViewSet
 from apps.fleet.views import FuelingViewSet
 
@@ -46,6 +47,7 @@ router.register(r'resource-lines', ResourceLineViewSet, basename='resource-line'
 router.register(r'tickets', FlightTicketViewSet, basename='ticket')
 router.register(r'advances', AdvanceViewSet, basename='advance')
 router.register(r'relatorios', RelatorioViewSet, basename='relatorio')
+router.register(r'sdp', SdpViewSet, basename='sdp')
 router.register(r'favorecidos-cadastro', FavorecidoViewSet, basename='favorecido')
 router.register(r'fleet/abastecimentos', FuelingViewSet, basename='fueling')
 

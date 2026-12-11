@@ -1,28 +1,27 @@
 """
-Cálculo de diárias, meia diária, adicional de deslocamento e adiantamento.
+Cálculo de diárias da Embrapa — Deliberação nº 17, de 14/12/2012
+(BCA nº 1, de 07/01/2013), com os valores fixados a partir de 01/05/2025.
 
-Fundamento (valores vigentes em 2026, segundo o Portal Embrapa — não houve
-nova tabela federal depois do Decreto nº 11.872/2023):
+A Embrapa não usa a tabela do Decreto nº 11.872/2023. O Presidente fixa os
+valores (item 8). Vigentes em 01/05/2025:
 
-- Decreto nº 5.992/2006, art. 2º: diária por dia de afastamento; metade quando
-  não há pernoite, no dia do retorno, ou quando a União custeia a pousada /
-  o servidor fica em imóvel da União.
-- Art. 5º: diárias pagas antecipadamente, de uma só vez (adiantamento).
-- Art. 8º e Anexo II (redação do Decreto nº 11.872/2023, mantida pelo
-  Decreto nº 12.434/2025 quanto ao valor): adicional de R$ 95,00 por
-  localidade de destino, no território nacional. Não é devido quando o
-  deslocamento urbano é feito por transporte oficial (art. 8º, § 1º,
-  incluído pelo Decreto nº 11.872/2023).
-- Anexo I do Decreto nº 11.872/2023, grupo "d) Demais cargos, empregos e
-  funções" — situação usual de pesquisador e analista da Embrapa:
-  R$ 425,00 (Brasília, Manaus, Rio de Janeiro e São Paulo),
-  R$ 380,00 (demais capitais) e R$ 335,00 (demais localidades).
+- I — Diretoria Executiva, empregados e servidores de outros órgãos:
+  R$ 160,00 no DF e nas capitais; R$ 128,00 no interior. Valor fixo.
+- II — Convidado (vínculo federal): até R$ 640,00 / até R$ 512,00.
+- III — Colaborador especial (vínculo estadual ou municipal): mesmos tetos.
+- IV — Colaborador eventual (sem vínculo): mesmos tetos.
+- Estagiário (item 8.3): não é diária; ressarcimento até a metade da diária
+  do empregado, sem adiantamento.
 
-Os valores saem do SystemConfig (DAILY_RATE_{GRUPO}_{CLASSE} e
-DISPLACEMENT_ADDITIONAL). Trocar a tabela, quando o mapeamento do SDP
-confirmar outro enquadramento, não exige mudança de código.
-O protótipo anterior usava R$ 160/128 na tela e DAILY_RATE_NATIONAL=756,02
-na configuração legada; essas chaves antigas não entram neste cálculo.
+Hospedagem (nota de 01/05/2025 e item 21, "a"): o teto diário é 3 vezes a
+diária da categoria I (R$ 480,00 na capital e R$ 384,00 no interior).
+
+Não há adicional de deslocamento de R$ 95. A locomoção urbana está na diária
+(item 8.5). O trecho até o embarque é transporte não urbano, pago com
+comprovante (itens 21, "c", e 21.2).
+
+Os números saem do SystemConfig (DAILY_RATE_I_CAPITAL etc.) para a próxima
+atualização do Presidente não depender de deploy.
 """
 from decimal import Decimal, ROUND_HALF_UP
 import unicodedata
@@ -31,32 +30,24 @@ from core.models import SystemConfig
 
 CENT = Decimal('0.01')
 
-# Anexo I do Decreto nº 11.872/2023.
-TABELA_PADRAO = {
-    'A': {'ESPECIAL': '900.00', 'CAPITAL': '800.00', 'INTERIOR': '750.00'},
-    'B': {'ESPECIAL': '800.00', 'CAPITAL': '700.00', 'INTERIOR': '650.00'},
-    'C': {'ESPECIAL': '600.00', 'CAPITAL': '515.00', 'INTERIOR': '455.00'},
-    'D': {'ESPECIAL': '425.00', 'CAPITAL': '380.00', 'INTERIOR': '335.00'},
-}
-
-# Capitais com a faixa mais alta (Anexo I, 1ª coluna, a partir de 2023).
-CIDADES_ESPECIAIS = {
-    ('brasilia', 'df'),
-    ('manaus', 'am'),
-    ('rio de janeiro', 'rj'),
-    ('sao paulo', 'sp'),
-}
-
-# Demais capitais estaduais (2ª coluna).
+# DF e capitais na mesma faixa. Brasília não tem valor próprio.
 CAPITAIS = {
-    ('rio branco', 'ac'), ('maceio', 'al'), ('macapa', 'ap'), ('salvador', 'ba'),
-    ('fortaleza', 'ce'), ('vitoria', 'es'), ('goiania', 'go'), ('sao luis', 'ma'),
-    ('cuiaba', 'mt'), ('campo grande', 'ms'), ('belo horizonte', 'mg'),
-    ('belem', 'pa'), ('joao pessoa', 'pb'), ('curitiba', 'pr'), ('recife', 'pe'),
-    ('teresina', 'pi'), ('natal', 'rn'), ('porto alegre', 'rs'),
+    ('brasilia', 'df'),
+    ('rio branco', 'ac'), ('maceio', 'al'), ('macapa', 'ap'), ('manaus', 'am'),
+    ('salvador', 'ba'), ('fortaleza', 'ce'), ('vitoria', 'es'), ('goiania', 'go'),
+    ('sao luis', 'ma'), ('cuiaba', 'mt'), ('campo grande', 'ms'),
+    ('belo horizonte', 'mg'), ('belem', 'pa'), ('joao pessoa', 'pb'),
+    ('curitiba', 'pr'), ('recife', 'pe'), ('teresina', 'pi'),
+    ('rio de janeiro', 'rj'), ('natal', 'rn'), ('porto alegre', 'rs'),
     ('porto velho', 'ro'), ('boa vista', 'rr'), ('florianopolis', 'sc'),
-    ('aracaju', 'se'), ('palmas', 'to'),
+    ('sao paulo', 'sp'), ('aracaju', 'se'), ('palmas', 'to'),
 }
+
+CATEGORIAS = ('I', 'II', 'III', 'IV', 'ESTAGIARIO')
+
+
+class TetoEstourado(ValueError):
+    """Valor informado acima do que a norma permite."""
 
 
 def _dinheiro(valor) -> Decimal:
@@ -68,8 +59,11 @@ def _sem_acento(texto: str) -> str:
     return ''.join(c for c in base if not unicodedata.combining(c)).strip().lower()
 
 
+def _cfg(chave: str, padrao: str) -> Decimal:
+    return _dinheiro(SystemConfig.get_value(chave, padrao))
+
+
 def partir_localidade(cidade: str = '', uf: str = '') -> tuple[str, str]:
-    """Aceita 'Salvador/BA' ou cidade e UF separados."""
     cidade = (cidade or '').strip()
     uf = (uf or '').strip().upper()
     if cidade and '/' in cidade and not uf:
@@ -79,52 +73,117 @@ def partir_localidade(cidade: str = '', uf: str = '') -> tuple[str, str]:
 
 
 def classe_localidade(cidade: str = '', uf: str = '', internacional: bool = False) -> str:
+    """DF e capitais numa faixa; o restante é interior. Não há faixa 'especial'."""
     if internacional:
         return 'INTERNACIONAL'
     nome, sigla = partir_localidade(cidade, uf)
-    chave = (_sem_acento(nome), sigla.lower())
-    if chave in CIDADES_ESPECIAIS:
-        return 'ESPECIAL'
-    if chave in CAPITAIS:
+    if (_sem_acento(nome), sigla.lower()) in CAPITAIS or sigla == 'DF':
         return 'CAPITAL'
     return 'INTERIOR'
 
 
-def quantidade_diarias(saida, retorno, sem_pernoite=False, hospedagem_pela_uniao=False) -> Decimal:
+def quantidade_diarias(saida, retorno, sem_pernoite=False, limitrofe=False) -> Decimal:
     """
-    Dias de afastamento com o retorno em meia diária (art. 2º, § 1º).
-    Sem pernoite (ida e volta no mesmo dia, ou flag explícita): somente meia.
-    Pousada custeada pela União ou imóvel da União: cada dia pela metade.
+    Item 8.6: com pernoite, 1 diária por dia e metade no retorno, qualquer hora.
+    Item 8.7: sem pernoite, fora da região limítrofe ou metropolitana, só meia.
+    Item 8.8: sem pernoite em município limítrofe ou na mesma região
+    metropolitana — não gera diária automática; o ressarcimento é por
+    comprovante, até meia diária, via autorização de pagamento.
     """
     if retorno < saida:
         raise ValueError('A data de retorno não pode ser anterior à saída.')
-    noites = (retorno - saida).days
-    if sem_pernoite or noites == 0:
+    if limitrofe and (sem_pernoite or retorno == saida):
+        return Decimal('0')
+    if sem_pernoite or retorno == saida:
         return Decimal('0.5')
-    if hospedagem_pela_uniao:
-        return Decimal(noites + 1) * Decimal('0.5')
-    return Decimal(noites) + Decimal('0.5')
+    return Decimal((retorno - saida).days) + Decimal('0.5')
 
 
-def valor_diaria(classe: str, grupo: str | None = None, override=None) -> Decimal:
-    if override not in (None, ''):
-        return _dinheiro(override)
-    if classe == 'INTERNACIONAL':
-        return _dinheiro(SystemConfig.get_value('DAILY_RATE_INTERNATIONAL', '1200.00'))
-    grupo = (grupo or SystemConfig.get_value('DAILY_RATE_GROUP', 'D') or 'D').upper()
-    if grupo not in TABELA_PADRAO:
-        grupo = 'D'
-    padrao = TABELA_PADRAO[grupo][classe]
-    chave = f'DAILY_RATE_{grupo}_{classe}'
-    return _dinheiro(SystemConfig.get_value(chave, padrao))
+def pernoites(saida, retorno, sem_pernoite=False, limitrofe=False) -> int:
+    if sem_pernoite or limitrofe or retorno <= saida:
+        return 0
+    return (retorno - saida).days
 
 
-def adicional_deslocamento(localidades: int, transporte_oficial=False, internacional=False) -> Decimal:
-    """Art. 8º: R$ 95 por localidade de destino; vedado com transporte oficial."""
-    if transporte_oficial or internacional or localidades <= 0:
-        return Decimal('0.00')
-    unitario = _dinheiro(SystemConfig.get_value('DISPLACEMENT_ADDITIONAL', '95.00'))
-    return _dinheiro(unitario * Decimal(int(localidades)))
+def valor_categoria_i(classe: str) -> Decimal:
+    if classe == 'INTERIOR':
+        return _cfg('DAILY_RATE_I_INTERIOR', '128.00')
+    # Capital, DF e, na falta de tabela internacional da Embrapa, a faixa de capital.
+    return _cfg('DAILY_RATE_I_CAPITAL', '160.00')
+
+
+def teto_categoria(categoria: str, classe: str) -> Decimal:
+    """Valor fixo da categoria I (e do estagiário) ou teto das categorias II a IV."""
+    categoria = (categoria or 'I').upper()
+    base = valor_categoria_i(classe)
+    if categoria == 'ESTAGIARIO':
+        # Item 8.3.2: até a metade da diária do empregado.
+        return _dinheiro(base / 2)
+    if categoria == 'I':
+        return base
+    if classe == 'INTERIOR':
+        return _cfg('DAILY_RATE_II_IV_INTERIOR', '512.00')
+    return _cfg('DAILY_RATE_II_IV_CAPITAL', '640.00')
+
+
+def valor_diaria(categoria: str, classe: str, informado=None, em_dobro=False) -> Decimal:
+    """
+    Categoria I: só o valor da tabela (item 8 e tabela de 01/05/2025).
+    II, III e IV: qualquer valor entre zero e o teto.
+    Estagiário: metade da categoria I, fixa.
+    Item 8.10: o ordenador pode autorizar até o dobro, só para empregado
+    (categoria I), em local sem hospedagem e alimentação adequadas.
+    """
+    categoria = (categoria or 'I').upper()
+    if categoria not in CATEGORIAS:
+        raise TetoEstourado(f'Categoria de beneficiário desconhecida: {categoria}.')
+    teto = teto_categoria(categoria, classe)
+    fixo = categoria in ('I', 'ESTAGIARIO')
+    if informado in (None, ''):
+        valor = teto
+    else:
+        valor = _dinheiro(informado)
+    if fixo and valor != teto:
+        raise TetoEstourado(
+            f'A categoria {categoria} tem valor fixo de R$ {teto} '
+            f'({"interior" if classe == "INTERIOR" else "DF e capitais"}).'
+        )
+    if not fixo and valor > teto:
+        raise TetoEstourado(
+            f'A categoria {categoria} admite até R$ {teto} '
+            f'({"interior" if classe == "INTERIOR" else "DF e capitais"}).'
+        )
+    if valor < 0:
+        raise TetoEstourado('O valor da diária não pode ser negativo.')
+    if em_dobro:
+        if categoria != 'I':
+            raise TetoEstourado('O dobro da diária (item 8.10) vale para empregado.')
+        valor = _dinheiro(valor * 2)
+    return valor
+
+
+def teto_hotel_diario(classe: str) -> Decimal:
+    """3 × diária da categoria I. Capital R$ 480; interior R$ 384 (nota de 01/05/2025)."""
+    fator = Decimal(SystemConfig.get_value('HOTEL_DAILY_MULTIPLIER', '3') or '3')
+    return _dinheiro(valor_categoria_i(classe) * fator)
+
+
+def validar_hotel(hotel, classe: str, noites: int) -> Decimal:
+    """Vl. do Hotel é o total do período. O teto é o diário vezes as pernoites."""
+    valor = _dinheiro(hotel)
+    if noites <= 0:
+        if valor > 0:
+            raise TetoEstourado(
+                'Sem pernoite não há hospedagem a pagar (itens 8.7 e 8.8).'
+            )
+        return valor
+    teto = _dinheiro(teto_hotel_diario(classe) * Decimal(noites))
+    if valor > teto:
+        raise TetoEstourado(
+            f'Hospedagem de R$ {valor} ultrapassa o teto de R$ {teto} '
+            f'({noites} pernoite(s) × {teto_hotel_diario(classe)} por dia).'
+        )
+    return valor
 
 
 def calcular_pedido(
@@ -135,71 +194,99 @@ def calcular_pedido(
     uf='',
     internacional=False,
     sem_pernoite=False,
-    hospedagem_pela_uniao=False,
-    transporte_oficial=False,
-    localidades=1,
+    limitrofe=False,
+    categoria='I',
+    valor_informado=None,
+    em_dobro=False,
     hotel=0,
     adicionais=0,
     outros=0,
-    grupo=None,
-    override_diaria=None,
+    deslocamento_comprovado=0,
+    adiantamento_excepcional=False,
 ) -> dict:
-    """Devolve quantidades e valores. Adiantamento = tudo o que se antecipa."""
-    qtd = quantidade_diarias(
-        saida, retorno,
-        sem_pernoite=sem_pernoite,
-        hospedagem_pela_uniao=hospedagem_pela_uniao,
-    )
+    """
+    Adiantamento (item 9.1): até 4 vezes o valor das diárias do período,
+    salvo justificativa do ordenador. Estagiário não recebe adiantamento
+    (item 8.3.1). O adicional de R$ 95 não é somado.
+    """
     classe = classe_localidade(cidade, uf, internacional)
-    taxa = valor_diaria(classe, grupo, override_diaria)
+    qtd = quantidade_diarias(saida, retorno, sem_pernoite=sem_pernoite, limitrofe=limitrofe)
+    taxa = valor_diaria(categoria, classe, valor_informado, em_dobro=em_dobro)
+    noites = pernoites(saida, retorno, sem_pernoite=sem_pernoite, limitrofe=limitrofe)
     total_diarias = _dinheiro(qtd * taxa)
-    adicional = adicional_deslocamento(
-        int(localidades or 0),
-        transporte_oficial=transporte_oficial,
-        internacional=internacional,
-    )
-    hotel = _dinheiro(hotel)
+    hotel = validar_hotel(hotel, classe, noites)
     adicionais = _dinheiro(adicionais)
     outros = _dinheiro(outros)
-    adiantamento = _dinheiro(total_diarias + adicional + hotel + adicionais + outros)
+    # Item 21, "c": transporte não urbano entra pelo valor comprovado, não por tabela.
+    desloc = _dinheiro(deslocamento_comprovado)
+    categoria = (categoria or 'I').upper()
+    proposto = _dinheiro(total_diarias + hotel + adicionais + outros + desloc)
+    if categoria == 'ESTAGIARIO':
+        teto_adiantamento = Decimal('0.00')
+        adiantamento = Decimal('0.00')
+        if proposto > 0 and not adiantamento_excepcional:
+            # O ressarcimento existe, mas não como adiantamento.
+            adiantamento = Decimal('0.00')
+    else:
+        fator = Decimal(SystemConfig.get_value('ADVANCE_MULTIPLIER', '4') or '4')
+        teto_adiantamento = _dinheiro(total_diarias * fator)
+        if proposto > teto_adiantamento and not adiantamento_excepcional:
+            raise TetoEstourado(
+                f'O adiantamento de R$ {proposto} passa de 4 vezes as diárias '
+                f'(R$ {teto_adiantamento}). O item 9.1 exige justificativa do ordenador.'
+            )
+        adiantamento = proposto
+    meia_retorno = (not sem_pernoite) and (not limitrofe) and (retorno - saida).days > 0
     return {
         'quantidade_diarias': qtd,
         'classe_localidade': classe,
-        'grupo': (grupo or SystemConfig.get_value('DAILY_RATE_GROUP', 'D') or 'D').upper(),
+        'categoria': categoria,
+        'valor_fixo': categoria in ('I', 'ESTAGIARIO'),
+        'teto_diaria': teto_categoria(categoria, classe),
         'valor_diaria': taxa,
+        'pernoites': noites,
+        'teto_hotel_diario': teto_hotel_diario(classe),
+        'teto_hotel': _dinheiro(teto_hotel_diario(classe) * Decimal(noites)),
         'total_diarias': total_diarias,
-        'adicional_deslocamento': adicional,
         'hotel': hotel,
         'adicionais': adicionais,
         'outros_adiantamentos': outros,
+        'adicional_deslocamento': desloc,
+        'teto_adiantamento': teto_adiantamento,
         'adiantamento': adiantamento,
-        'meia_diaria_no_retorno': not sem_pernoite and (retorno - saida).days > 0 and not hospedagem_pela_uniao,
-        'somente_meia': sem_pernoite or (retorno - saida).days == 0 or hospedagem_pela_uniao,
-        'transporte_oficial': bool(transporte_oficial),
+        'meia_diaria_no_retorno': meia_retorno,
+        'somente_meia': qtd == Decimal('0.5'),
+        'ressarcimento_limitrofe': bool(limitrofe and qtd == 0),
+        'teto_ressarcimento_limitrofe': _dinheiro(teto_categoria(categoria, classe) / 2) if limitrofe else Decimal('0'),
         'fundamento': (
-            'Decreto 5.992/2006, arts. 2º, 5º e 8º; tabela do Decreto 11.872/2023 '
-            '(grupo dos demais cargos, salvo DAILY_RATE_GROUP) e adicional de R$ 95,00.'
+            'Deliberação nº 17/2012, itens 8.6 a 8.8, 9.1 e 21, "a"; '
+            'tabela de diárias da Embrapa vigente em 01/05/2025.'
         ),
     }
 
 
 def tabela_publica() -> dict:
-    """Tabela que o formulário usa para não duplicar os valores no frontend."""
-    grupo = (SystemConfig.get_value('DAILY_RATE_GROUP', 'D') or 'D').upper()
-    if grupo not in TABELA_PADRAO:
-        grupo = 'D'
+    """O que o formulário precisa para não gravar a tabela no navegador."""
     return {
-        'grupo': grupo,
-        'especial': str(valor_diaria('ESPECIAL', grupo)),
-        'capital': str(valor_diaria('CAPITAL', grupo)),
-        'interior': str(valor_diaria('INTERIOR', grupo)),
-        'internacional': str(valor_diaria('INTERNACIONAL', grupo)),
-        'adicional': str(_dinheiro(SystemConfig.get_value('DISPLACEMENT_ADDITIONAL', '95.00'))),
-        'cidades_especiais': [
-            'Brasília/DF', 'Manaus/AM', 'Rio de Janeiro/RJ', 'São Paulo/SP',
+        'vigencia': '2025-05-01',
+        'norma': 'Deliberação nº 17, de 14/12/2012; valores a partir de 01/05/2025.',
+        'capital': str(valor_categoria_i('CAPITAL')),
+        'interior': str(valor_categoria_i('INTERIOR')),
+        'teto_ii_iv_capital': str(teto_categoria('II', 'CAPITAL')),
+        'teto_ii_iv_interior': str(teto_categoria('II', 'INTERIOR')),
+        'hotel_capital': str(teto_hotel_diario('CAPITAL')),
+        'hotel_interior': str(teto_hotel_diario('INTERIOR')),
+        'hotel_multiplicador': SystemConfig.get_value('HOTEL_DAILY_MULTIPLIER', '3'),
+        'adiantamento_multiplicador': SystemConfig.get_value('ADVANCE_MULTIPLIER', '4'),
+        'adicional_deslocamento': '0.00',
+        'categorias': [
+            {'codigo': 'I', 'nome': 'Diretoria Executiva, empregados e servidores de outros órgãos', 'fixo': True},
+            {'codigo': 'II', 'nome': 'Convidado (vínculo com o serviço público federal)', 'fixo': False},
+            {'codigo': 'III', 'nome': 'Colaborador especial (vínculo estadual ou municipal)', 'fixo': False},
+            {'codigo': 'IV', 'nome': 'Colaborador eventual (sem vínculo)', 'fixo': False},
+            {'codigo': 'ESTAGIARIO', 'nome': 'Estagiário (ressarcimento até meia diária, sem adiantamento)', 'fixo': True},
         ],
-        'fundamento': calcular_pedido(
-            saida=__import__('datetime').date.today(),
-            retorno=__import__('datetime').date.today(),
-        )['fundamento'],
+        'fundamento': (
+            'Tabela interna da Embrapa. O Decreto nº 11.872/2023 não é a tabela aplicada.'
+        ),
     }

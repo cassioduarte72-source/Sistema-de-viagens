@@ -80,6 +80,14 @@ class AccountabilityReport(BaseModel):
     declaracao = models.TextField(
         blank=True, verbose_name='Despacho (somente diárias)',
     )
+    # Fase do SDP, mais detalhada que o status interno.
+    sdp_phase = models.CharField(max_length=40, blank=True, default='', verbose_name='Fase SDP da PCV')
+    sdp_number = models.CharField(max_length=25, blank=True, verbose_name='Número SDP da PCV')
+    report_number = models.CharField(max_length=30, blank=True, verbose_name='Nº do relatório de viagem')
+    report_delivered = models.BooleanField(default=False, verbose_name='Relatório de viagem entregue')
+    financial_attested_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='Atesto financeiro em',
+    )
 
     class Meta:
         db_table = 'accountability_reports'
@@ -176,6 +184,7 @@ class ExpenseItem(BaseModel):
         max_digits=10, decimal_places=2, default=Decimal('0.00'),
         verbose_name='Aprovado (R$)',
     )
+    has_receipt = models.BooleanField(default=False, verbose_name='Com comprovante')
 
     class Meta:
         db_table = 'accountability_expense_items'

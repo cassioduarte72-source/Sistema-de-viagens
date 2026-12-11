@@ -22,12 +22,17 @@ function moedaParaValor(str) {
 // Ordenador da Despesa — fixo para a unidade (CNPMF)
 const ORDENADOR = { unidade: 'CNPMF', chefe: 'Francisco Ferraz Laranjeira Barbosa' };
 
-// Tabela padrão do Decreto 11.872/2023 (grupo dos demais cargos).
-// O backend pode substituir estes números em /tabela-diarias/.
-const TABELA_PADRAO = { especial: 425, capital: 380, interior: 335, adicional: 95 };
-const ESPECIAIS = new Set([
-  'Brasília/DF', 'Manaus/AM', 'Rio de Janeiro/RJ', 'São Paulo/SP',
-]);
+// Tabela da Embrapa vigente em 01/05/2025 (categoria I). O backend pode substituir.
+const TABELA_PADRAO = {
+  capital: 160, interior: 128, teto_ii_iv_capital: 640, teto_ii_iv_interior: 512,
+  hotel_capital: 480, hotel_interior: 384,
+};
+const CATEGORIAS = [
+  ['I', 'I — Empregado / diretoria / servidor'],
+  ['II', 'II — Convidado (teto)'],
+  ['III', 'III — Colaborador especial (teto)'],
+  ['IV', 'IV — Colaborador eventual (teto)'],
+];
 
 // As 27 capitais (chave "Cidade/UF") — a faixa "demais capitais"
 const CAPITAIS = new Set([
@@ -38,19 +43,24 @@ const CAPITAIS = new Set([
   'Florianópolis/SC', 'São Paulo/SP', 'Aracaju/SE', 'Palmas/TO',
 ]);
 
-// Três faixas: Brasília/Manaus/Rio/São Paulo, demais capitais, interior.
-const rateFor = (city, tabela = TABELA_PADRAO) => {
+// DF e capitais na mesma faixa; o restante é interior. Não há faixa especial.
+const rateFor = (city, tabela = TABELA_PADRAO, categoria = 'I') => {
   if (!city) return 0;
   const t = { ...TABELA_PADRAO, ...(tabela || {}) };
-  if (ESPECIAIS.has(city)) return Number(t.especial);
-  if (CAPITAIS.has(city)) return Number(t.capital);
-  return Number(t.interior);
+  const capital = CAPITAIS.has(city);
+  if (categoria === 'I') return Number(capital ? t.capital : t.interior);
+  return Number(capital ? t.teto_ii_iv_capital : t.teto_ii_iv_interior);
 };
-const classeDe = (city) => {
-  if (!city) return '';
-  if (ESPECIAIS.has(city)) return 'ESPECIAL';
-  if (CAPITAIS.has(city)) return 'CAPITAL';
-  return 'INTERIOR';
+const classeDe = (city) => (city ? (CAPITAIS.has(city) ? 'CAPITAL' : 'INTERIOR') : '');
+function valorDaLinha(city, tabela, categoria, informado) {
+  const teto = rateFor(city, tabela, categoria);
+  if (categoria === 'I' || !informado) return teto;
+  return Math.min(Number(informado), teto);
+}
+const tetoHotel = (city, tabela = TABELA_PADRAO) => {
+  const t = { ...TABELA_PADRAO, ...(tabela || {}) };
+  if (!city) return 0;
+  return Number(CAPITAIS.has(city) ? t.hotel_capital : t.hotel_interior);
 };
 
 // Qtd de diárias: dias entre início e fim, com o ÚLTIMO dia contando como meia.
@@ -100,7 +110,7 @@ function diasAntecedencia(dateStr) {
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   return Math.round((dep - hoje) / 86400000);
 }
-const JUSTIFICATIVA_DIAS = 15; // abaixo disso, justificativa é obrigatória
+const ANTECEDENCIA_AEREA = 10; // Deliberação 17/2012, item 2
 
 export default function SolicitacaoViagem({ user, onDone, onCancel }) {
   const [opts, setOpts] = useState(null);
@@ -127,6 +137,8 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
   const [resultados, setResultados] = useState([]);
   const [favTipo, setFavTipo] = useState('EMPLOYEE'); // Empregado | Colaborador | Liberado
   const [isMotorista, setIsMotorista] = useState(false);
+  const [categoria, setCategoria] = useState('I');
+  const [valorInformado, setValorInformado] = useState('');
   const [tabela, setTabela] = useState(TABELA_PADRAO);
 
   // Busca de favorecidos no cadastro do SAGU, filtrada pelo tipo (Empregado/Colaborador)
@@ -172,17 +184,18 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const isAir = form.transport_means === 'AIR' || form.transport_means === 'AIR_ROAD';
   const antecedencia = diasAntecedencia(form.departure_date);
-  const precisaJustificativa = antecedencia !== null && antecedencia < JUSTIFICATIVA_DIAS;
+  const saidaDia = form.departure_date ? new Date(`${form.departure_date}T12:00:00`).getDay() : null;
+  const voltaDia = form.return_date ? new Date(`${form.return_date}T12:00:00`).getDay() : null;
+  const calendarioExcepcional = saidaDia === 5 || saidaDia === 6 || voltaDia === 0 || voltaDia === 1;
+  const precisaJustificativa = (isAir && antecedencia !== null && antecedencia < ANTECEDENCIA_AEREA)
+    || calendarioExcepcional;
 
-  const transporteOficial = form.vehicle_fleet === 'SIM';
-  const adicionalUnit = Number(tabela.adicional ?? 95);
   const totalDiarias = useMemo(
     () => diarias.reduce((acc, d) => {
       const qtd = calcDiarias(d.start_date, d.end_date);
-      const desloc = d.city && !transporteOficial ? adicionalUnit : 0;
-      return acc + qtd * rateFor(d.city, tabela) + Number(d.hotel || 0) + Number(d.additional || 0) + desloc;
+      return acc + qtd * valorDaLinha(d.city, tabela, categoria, valorInformado) + Number(d.hotel || 0) + Number(d.additional || 0);
     }, 0),
-    [diarias, tabela, transporteOficial, adicionalUnit],
+    [diarias, tabela, categoria, valorInformado],
   );
   const totalAdiantamentos = useMemo(
     () => adiantamentos.reduce((acc, a) => acc + Number(a.value || 0), 0),
@@ -214,7 +227,7 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
       return;
     }
     if (precisaJustificativa && !form.justificativa.trim()) {
-      setError('Viagens com menos de 15 dias de antecedência exigem justificativa (em Dados da Viagem).');
+      setError('Esta viagem exige justificativa (passagem aérea com menos de 10 dias, ou início/término em fim de semana ou feriado).');
       return;
     }
     setBusy(true); setError(''); setFieldErrors({});
@@ -236,11 +249,11 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
       // Quantidade e valor são calculados (último dia = meia; capital x interior).
       for (const d of diarias.filter((x) => x.city || x.start_date)) {
         const qty = calcDiarias(d.start_date, d.end_date);
-        const desloc = d.city && form.vehicle_fleet !== 'SIM' ? adicionalUnit : 0;
         await api.addBeneficiary({
           travel_request: trip.id,
           full_name: favorecido.full_name,
           beneficiary_type: favTipo === 'RELEASED' ? 'RELEASED' : favTipo,
+          rate_category: categoria,
           is_driver: isMotorista,
           registration_number: favorecido.registration_number || '',
           cpf: favorecido.cpf || '',
@@ -251,10 +264,10 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
           end_date: d.end_date || form.return_date,
           city: d.city,
           daily_quantity: String(qty || '0'),
-          daily_rate: String(rateFor(d.city, tabela) || '0'),
+          daily_factor: '1',
+          daily_rate: String(valorDaLinha(d.city, tabela, categoria, valorInformado) || '0'),
           hotel_value: d.hotel || '0',
           additional_value: d.additional || '0',
-          displacement_additional: String(desloc),
           locality_class: classeDe(d.city),
         });
       }
@@ -348,6 +361,20 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
               Este favorecido é o motorista
             </label>
           </div></div>
+        <div className="sdp-row"><div className="lbl">Categoria de diária:</div>
+          <div className="val">
+            <select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+              {CATEGORIAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            {categoria !== 'I' && (
+              <input style={{ marginLeft: 8, width: 100 }} inputMode="decimal" placeholder="Valor até o teto"
+                value={valorInformado} onChange={(e) => setValorInformado(e.target.value.replace(',', '.'))} />
+            )}
+            <div style={{ color: '#667', fontSize: 11.5, marginTop: 3 }}>
+              Categoria I: R$ {Number(tabela.capital)} (DF e capitais) e R$ {Number(tabela.interior)} (interior), valor fixo.
+              II a IV: até R$ {Number(tabela.teto_ii_iv_capital)} / R$ {Number(tabela.teto_ii_iv_interior)}.
+            </div>
+          </div></div>
         <div className="sdp-row"><div className="lbl">Buscar favorecido:</div>
           <div className="val" style={{ position: 'relative', maxWidth: 460 }}>
             <input value={busca} onChange={(e) => setBusca(e.target.value)}
@@ -412,11 +439,11 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
           <div className="val">
             <textarea rows={2} value={form.justificativa} onChange={set('justificativa')}
               placeholder={precisaJustificativa
-                ? 'Obrigatória — viagem solicitada com menos de 15 dias de antecedência.'
+                ? 'Obrigatória — item 2 ou item 4 da Deliberação 17/2012.'
                 : 'Opcional'} />
             {precisaJustificativa && (
               <div style={{ color: '#b45309', fontSize: 11.5, marginTop: 3 }}>
-                Saída em {antecedencia} dia{antecedencia === 1 ? '' : 's'} — abaixo de 15 dias: justificativa obrigatória.
+                Justificativa obrigatória: passagem aérea com menos de 10 dias, ou viagem que começa em sexta/sábado ou termina em domingo/segunda.
               </div>
             )}
             {fe('exceptionality_justification')}
@@ -450,15 +477,18 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
       </datalist>
       <table className="sdp-table" style={{ marginTop: 6 }}>
         <thead>
-          <tr><th>Localidade</th><th>Início</th><th>Fim</th><th>Qtd.</th><th>Diária</th><th>Hotel</th><th>Adicionais</th><th>Desloc.</th><th>Total</th><th></th></tr>
+          <tr><th>Localidade</th><th>Início</th><th>Fim</th><th>Qtd.</th><th>Diária</th><th>Hotel</th><th>Adicionais</th><th>Teto hotel</th><th>Total</th><th></th></tr>
         </thead>
         <tbody>
           {diarias.map((d, i) => {
             const qtd = calcDiarias(d.start_date, d.end_date);
-            const valor = rateFor(d.city, tabela);
-            const tipo = d.city ? (ESPECIAIS.has(d.city) ? 'Especial' : CAPITAIS.has(d.city) ? 'Capital' : 'Interior') : '';
-            const desloc = d.city && !transporteOficial ? adicionalUnit : 0;
-            const totalLinha = qtd * valor + Number(d.hotel || 0) + Number(d.additional || 0) + desloc;
+            const valor = valorDaLinha(d.city, tabela, categoria, valorInformado);
+            const tipo = d.city ? (CAPITAIS.has(d.city) ? 'Capital/DF' : 'Interior') : '';
+            const noites = d.start_date && d.end_date
+              ? Math.max(0, Math.round((new Date(`${d.end_date}T12:00:00`) - new Date(`${d.start_date}T12:00:00`)) / 86400000))
+              : 0;
+            const teto = tetoHotel(d.city, tabela) * noites;
+            const totalLinha = qtd * valor + Number(d.hotel || 0) + Number(d.additional || 0);
             return (
               <tr key={i}>
                 <td>
@@ -473,7 +503,7 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
                   onChange={(e) => setDiaria(i, 'hotel', e.target.value.replace(',', '.'))} /></td>
                 <td><input inputMode="decimal" style={{ width: 80 }} value={d.additional}
                   onChange={(e) => setDiaria(i, 'additional', e.target.value.replace(',', '.'))} /></td>
-                <td className="num">{d.city ? money(desloc) : '—'}</td>
+                <td className="num">{noites ? money(teto) : '—'}</td>
                 <td className="num">{money(totalLinha)}</td>
                 <td>{diarias.length > 1 &&
                   <button type="button" className="sdp-mini rem" onClick={() => setDiarias((a) => a.filter((_, j) => j !== i))}>✕</button>}</td>
@@ -483,14 +513,12 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
         </tbody>
       </table>
       <div className="sdp-total">
-        Subtotal (diárias, hotel, adicionais
-        {transporteOficial ? '' : ' e adicional de deslocamento'}): {money(totalDiarias)}
+        Subtotal (diárias, hotel e adicionais): {money(totalDiarias)}
       </div>
-      {transporteOficial && (
-        <p style={{ margin: '0 10px 8px', fontSize: 12, color: '#667' }}>
-          Veículo oficial: o adicional de deslocamento (art. 8º) não é pago.
-        </p>
-      )}
+      <p style={{ margin: '0 10px 8px', fontSize: 12, color: '#667' }}>
+        A diária já cobre locomoção urbana. O trecho até o embarque é despesa comprovada, não um adicional fixo.
+        Hospedagem: até 3 vezes a diária da categoria I por pernoite (R$ {Number(tabela.hotel_capital)} na capital, R$ {Number(tabela.hotel_interior)} no interior).
+      </p>
 
       {/* Outros Adiantamentos */}
       <div className="sdp-band">Outros Adiantamentos</div>
@@ -521,7 +549,7 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
         </tbody>
       </table>
       <div className="sdp-total" style={{ fontSize: 13.5, borderTop: '2px solid #c4d2df', paddingTop: 8 }}>
-        Custo total da viagem (diárias, deslocamento, hotel, adicionais e outros adiantamentos): {money(totalGeral)}
+        Custo total da viagem (diárias, hotel, adicionais e outros adiantamentos): {money(totalGeral)}
       </div>
 
       {/* Passagens Aéreas (só quando o meio é aéreo) */}

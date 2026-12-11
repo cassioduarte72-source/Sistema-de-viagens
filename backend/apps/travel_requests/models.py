@@ -261,6 +261,24 @@ class TravelRequest(BaseModel):
         default=False, verbose_name='Dado de exemplo',
         help_text='Marcado pelo seed de demonstração. Não é dado real da unidade.',
     )
+    # Fase do SDP, paralela ao status do SAGU. Vazia nas viagens antigas.
+    sdp_phase = models.CharField(max_length=40, blank=True, default='', verbose_name='Fase no SDP')
+    sdp_number = models.CharField(
+        max_length=25, blank=True, verbose_name='Número SDP',
+        help_text='Formato UNIDADE-NNNNNN/AAAA, ex.: CNPMF-000004/2026.',
+    )
+    complement_of = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='complements', verbose_name='Complementação de',
+    )
+    # Item 19, "b": prazo de 8 dias úteis quando outra unidade custeia.
+    funded_by_other_unit = models.BooleanField(
+        default=False, verbose_name='Custeada por outra unidade',
+    )
+    # Item 17: veículo próprio exige seguro total.
+    insurance_policy = models.CharField(
+        max_length=80, blank=True, verbose_name='Apólice de seguro (veículo próprio)',
+    )
 
     objects = TravelRequestManager()
 
@@ -579,6 +597,9 @@ class TravelBeneficiary(BaseModel):
         RELEASED = 'RELEASED', 'Liberado'
         SPONSORED = 'SPONSORED', 'Patrocinado'
         EXTERNAL = 'EXTERNAL', 'Externo'
+        # Tipos da tela Nova SV do SDP.
+        COLLAB_BR = 'COLLAB_BR', 'Colaborador brasileiro'
+        COLLAB_FOREIGN = 'COLLAB_FOREIGN', 'Colaborador estrangeiro'
 
     travel_request = models.ForeignKey(
         TravelRequest, on_delete=models.CASCADE,
@@ -588,6 +609,20 @@ class TravelBeneficiary(BaseModel):
         max_length=20, choices=BeneficiaryType.choices,
         default=BeneficiaryType.EMPLOYEE, verbose_name='Tipo de Favorecido',
     )
+
+    class RateCategory(models.TextChoices):
+        I = 'I', 'I — Empregado, diretoria e servidor de outro órgão'
+        II = 'II', 'II — Convidado (vínculo federal)'
+        III = 'III', 'III — Colaborador especial (estadual ou municipal)'
+        IV = 'IV', 'IV — Colaborador eventual (sem vínculo)'
+        INTERN = 'ESTAGIARIO', 'Estagiário (ressarcimento, sem adiantamento)'
+
+    # Tabela Embrapa de 01/05/2025. I é valor fixo; II a IV têm teto.
+    rate_category = models.CharField(
+        max_length=12, choices=RateCategory.choices, default=RateCategory.I,
+        verbose_name='Categoria de diária',
+    )
+    passport = models.CharField(max_length=30, blank=True, verbose_name='Passaporte')
     # Perfil interno (quando empregado) OU nome livre (colaborador/externo)
     profile = models.ForeignKey(
         'users.UserProfile', null=True, blank=True,
@@ -616,6 +651,11 @@ class TravelBeneficiary(BaseModel):
     daily_rate = models.DecimalField(
         max_digits=10, decimal_places=2, default=0,
         verbose_name='Valor da Diária (R$)',
+    )
+    # SDP: quantidade em múltiplos de 0,5 e um fator sobre o valor base.
+    daily_factor = models.DecimalField(
+        max_digits=6, decimal_places=2, default=1,
+        verbose_name='Fator da diária',
     )
     hotel_value = models.DecimalField(
         max_digits=10, decimal_places=2, default=0,
@@ -651,8 +691,11 @@ class TravelBeneficiary(BaseModel):
     def total_value(self):
         """Total por favorecido = (diárias × valor) + hotel + adicionais."""
         from decimal import Decimal
+        fator = self.daily_factor if self.daily_factor is not None else Decimal('1')
         return (
-            (self.daily_quantity or Decimal('0')) * (self.daily_rate or Decimal('0'))
+            (self.daily_quantity or Decimal('0'))
+            * (self.daily_rate or Decimal('0'))
+            * fator
             + (self.hotel_value or Decimal('0'))
             + (self.additional_value or Decimal('0'))
             + (self.displacement_additional or Decimal('0'))
@@ -1060,4 +1103,8 @@ class IntegrationSlot(BaseModel):
 
     def __str__(self):
         return f'{self.system}:{self.kind}={self.value}'
+
+
+# Modelos do SDP no mesmo app, para o Django registrá-los.
+from apps.travel_requests import sdp_models  # noqa: E402, F401
 

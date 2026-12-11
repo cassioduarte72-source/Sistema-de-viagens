@@ -1,7 +1,6 @@
 """
-Regras novas: diárias (Decreto 5.992/2006 e tabela do 11.872/2023),
-dias úteis da prestação de contas, reserva/consumo/liberação orçamentária,
-cancelamento pelo solicitante e bloqueio de CNH vencida.
+Diárias da Embrapa (Deliberação 17/2012 e tabela de 01/05/2025),
+dias úteis da prestação de contas, orçamento, CNH e fluxo.
 """
 from datetime import date, timedelta
 from decimal import Decimal
@@ -12,7 +11,7 @@ from django.test import TestCase
 
 from apps.fleet.models import Driver, Vehicle, VehicleAssignment
 from apps.travel_requests.calculos import (
-    adicional_deslocamento, calcular_pedido, classe_localidade, quantidade_diarias,
+    TetoEstourado, calcular_pedido, classe_localidade, quantidade_diarias, teto_hotel_diario,
 )
 from apps.travel_requests.models import (
     BudgetLine, Destination, ResearchActivity, TravelRequest,
@@ -63,55 +62,92 @@ def _viagem(perfil, valor_beneficiario=None, atividade=None):
 
 
 class TestCalculoDiarias(TestCase):
+    """Tabela Embrapa de 01/05/2025. O Decreto 11.872/2023 não se aplica."""
+
     def test_meia_no_retorno(self):
-        """01 a 03 = dois dias cheios + meia no retorno."""
+        """Item 8.6: 1º a 3 = dois dias cheios + meia no retorno."""
         qtd = quantidade_diarias(date(2026, 8, 1), date(2026, 8, 3))
         assert qtd == Decimal('2.5')
 
-    def test_sem_pernoite(self):
+    def test_sem_pernoite_distante(self):
+        """Item 8.7: sem pernoite, fora da região limítrofe, só meia diária."""
         qtd = quantidade_diarias(date(2026, 8, 1), date(2026, 8, 1))
         assert qtd == Decimal('0.5')
 
-    def test_hospedagem_da_uniao_pela_metade(self):
-        # 2 noites = 3 dias de afastamento, todos pela metade.
-        qtd = quantidade_diarias(
-            date(2026, 8, 1), date(2026, 8, 3), hospedagem_pela_uniao=True,
-        )
-        assert qtd == Decimal('1.5')
+    def test_limitrofe_nao_gera_diaria(self):
+        """Item 8.8: limítrofe ou mesma região metropolitana, sem pernoite, não gera diária."""
+        qtd = quantidade_diarias(date(2026, 8, 1), date(2026, 8, 1), limitrofe=True)
+        assert qtd == Decimal('0')
 
-    def test_classes_de_localidade(self):
-        assert classe_localidade('Brasília', 'DF') == 'ESPECIAL'
-        assert classe_localidade('São Paulo/SP') == 'ESPECIAL'
+    def test_df_e_capital_na_mesma_faixa(self):
+        assert classe_localidade('Brasília', 'DF') == 'CAPITAL'
+        assert classe_localidade('São Paulo/SP') == 'CAPITAL'
         assert classe_localidade('Salvador', 'BA') == 'CAPITAL'
         assert classe_localidade('Feira de Santana', 'BA') == 'INTERIOR'
 
-    def test_valores_do_decreto_grupo_d(self):
+    def test_categoria_i_fixa_sem_adicional_de_95(self):
         pedido = calcular_pedido(
-            saida=date(2026, 8, 1), retorno=date(2026, 8, 3),
-            cidade='Salvador', uf='BA', localidades=1,
+            saida=date(2026, 8, 3), retorno=date(2026, 8, 5),
+            cidade='Salvador', uf='BA', categoria='I',
         )
-        assert pedido['valor_diaria'] == Decimal('380.00')
-        assert pedido['total_diarias'] == Decimal('950.00')  # 2,5 × 380
-        assert pedido['adicional_deslocamento'] == Decimal('95.00')
-        assert pedido['adiantamento'] == Decimal('1045.00')
+        assert pedido['valor_diaria'] == Decimal('160.00')
+        assert pedido['total_diarias'] == Decimal('400.00')  # 2,5 × 160
+        assert pedido['adicional_deslocamento'] == Decimal('0.00')
+        assert pedido['teto_hotel_diario'] == Decimal('480.00')
+        assert pedido['teto_adiantamento'] == Decimal('1600.00')  # 4 × 400
+        assert pedido['adiantamento'] == Decimal('400.00')
 
-    def test_adicional_nao_incide_com_transporte_oficial(self):
-        assert adicional_deslocamento(2, transporte_oficial=True) == Decimal('0.00')
-        assert adicional_deslocamento(2) == Decimal('190.00')
+    def test_interior_128_e_teto_de_hotel(self):
+        assert teto_hotel_diario('INTERIOR') == Decimal('384.00')
+        pedido = calcular_pedido(
+            saida=date(2026, 8, 3), retorno=date(2026, 8, 5),
+            cidade='Cruz das Almas', uf='BA', hotel='384.00',
+        )
+        assert pedido['valor_diaria'] == Decimal('128.00')
+        assert pedido['hotel'] == Decimal('384.00')  # 1 pernoite? 3 a 5 = 2 pernoites, teto 768
+        # 3 a 5 são 2 pernoites; 384 cabe.
+        assert pedido['teto_hotel'] == Decimal('768.00')
 
-    def test_brasilia_e_interior(self):
-        brasilia = calcular_pedido(
-            saida=date(2026, 9, 1), retorno=date(2026, 9, 1),
-            cidade='Brasília', uf='DF',
+    def test_hotel_acima_do_teto(self):
+        with pytest.raises(TetoEstourado):
+            calcular_pedido(
+                saida=date(2026, 8, 3), retorno=date(2026, 8, 4),
+                cidade='Salvador', uf='BA', hotel='481.00',
+            )
+
+    def test_categoria_ii_respeita_teto(self):
+        pedido = calcular_pedido(
+            saida=date(2026, 8, 3), retorno=date(2026, 8, 4),
+            cidade='Brasília', uf='DF', categoria='II', valor_informado='400.00',
         )
-        assert brasilia['valor_diaria'] == Decimal('425.00')
-        assert brasilia['quantidade_diarias'] == Decimal('0.5')
-        interior = calcular_pedido(
-            saida=date(2026, 9, 1), retorno=date(2026, 9, 2),
-            cidade='Cruz das Almas', uf='BA', localidades=1, outros='50.00',
+        assert pedido['valor_diaria'] == Decimal('400.00')
+        with pytest.raises(TetoEstourado):
+            calcular_pedido(
+                saida=date(2026, 8, 3), retorno=date(2026, 8, 4),
+                cidade='Brasília', uf='DF', categoria='IV', valor_informado='641.00',
+            )
+
+    def test_categoria_i_nao_aceita_outro_valor(self):
+        with pytest.raises(TetoEstourado):
+            calcular_pedido(
+                saida=date(2026, 8, 3), retorno=date(2026, 8, 4),
+                cidade='Salvador', uf='BA', valor_informado='425.00',
+            )
+
+    def test_adiantamento_acima_de_quatro_vezes(self):
+        with pytest.raises(TetoEstourado):
+            calcular_pedido(
+                saida=date(2026, 8, 3), retorno=date(2026, 8, 4),
+                cidade='Salvador', uf='BA', outros='1000.00',
+            )
+
+    def test_estagiario_sem_adiantamento(self):
+        pedido = calcular_pedido(
+            saida=date(2026, 8, 3), retorno=date(2026, 8, 5),
+            cidade='Salvador', uf='BA', categoria='ESTAGIARIO',
         )
-        assert interior['valor_diaria'] == Decimal('335.00')
-        assert interior['adiantamento'] == interior['total_diarias'] + Decimal('95.00') + Decimal('50.00')
+        assert pedido['valor_diaria'] == Decimal('80.00')
+        assert pedido['adiantamento'] == Decimal('0.00')
 
 
 class TestDiasUteis(TestCase):

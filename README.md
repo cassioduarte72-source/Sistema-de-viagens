@@ -189,7 +189,7 @@ sav_embrapa/
 cd backend && DB_ENGINE=sqlite3 python3 -m pytest tests/ -q
 ```
 
-A suíte cobre o cálculo do Decreto nº 5.992/2006 (meia diária, faixas e adicional),
+A suíte cobre a tabela de diárias da Embrapa (Deliberação nº 17/2012, valores de 01/05/2025),
 dias úteis da prestação de contas, reserva e consumo orçamentário, cancelamento
 pelo solicitante, CNH vencida, além do fluxo de status e do wizard que já existiam.
 

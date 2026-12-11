@@ -69,7 +69,9 @@ class AccountabilityReportViewSet(viewsets.ModelViewSet):
         for t in trips:
             pcv = t.accountability_report if hasattr(t, 'accountability_report') else None
             from core.prazos import prazo_prestacao_contas
-            prazo = prazo_prestacao_contas(t.return_date) if t.return_date else None
+            prazo = prazo_prestacao_contas(
+                t.return_date, outra_unidade=bool(t.funded_by_other_unit),
+            ) if t.return_date else None
             rows.append({
                 'travel_request': str(t.id),
                 'request_number': t.request_number,

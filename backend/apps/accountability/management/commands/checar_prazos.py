@@ -48,7 +48,9 @@ class Command(BaseCommand):
         for t in trips:
             if not t.return_date:
                 continue
-            vencimento = prazo_prestacao_contas(t.return_date)
+            vencimento = prazo_prestacao_contas(
+                t.return_date, outra_unidade=bool(getattr(t, 'funded_by_other_unit', False)),
+            )
             pcv = t.accountability_report if hasattr(t, 'accountability_report') else None
             if pcv and pcv.status in PCV_OK:
                 continue  # já prestou contas

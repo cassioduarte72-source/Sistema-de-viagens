@@ -84,7 +84,9 @@ def pcv_pendentes(hoje: date | None = None):
         relatorio = getattr(viagem, 'accountability_report', None)
         if relatorio is not None and relatorio.status in ok:
             continue
-        prazo = prazo_prestacao_contas(viagem.return_date)
+        prazo = prazo_prestacao_contas(
+            viagem.return_date, outra_unidade=bool(viagem.funded_by_other_unit),
+        )
         linhas.append({
             'id': str(viagem.id),
             'numero': viagem.request_number,

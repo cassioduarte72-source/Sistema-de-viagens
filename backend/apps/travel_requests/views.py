@@ -116,7 +116,15 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        from .servicos import OrcamentoInsuficiente, iniciar_fluxo, reservar
+        from .servicos import OrcamentoInsuficiente, adiantamentos_em_aberto, iniciar_fluxo, reservar
+        if adiantamentos_em_aberto(request.user.profile) >= 3:
+            return Response(
+                {'error': (
+                    'Há 3 prestações de contas pendentes. A Deliberação 17/2012, '
+                    'item 6, "c", veda nova viagem até regularizar.'
+                )},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             with transaction.atomic():
                 reservar(travel_request, request.user.profile)
@@ -218,13 +226,15 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                 uf=dados.get('state') or dados.get('uf') or '',
                 internacional=bool(dados.get('is_international') or dados.get('internacional')),
                 sem_pernoite=bool(dados.get('sem_pernoite')),
-                hospedagem_pela_uniao=bool(dados.get('hospedagem_pela_uniao')),
-                transporte_oficial=bool(dados.get('transporte_oficial')),
-                localidades=int(dados.get('localidades') or 1),
+                limitrofe=bool(dados.get('limitrofe')),
+                categoria=dados.get('categoria') or dados.get('rate_category') or 'I',
+                valor_informado=dados.get('valor_diaria') or dados.get('daily_rate'),
+                em_dobro=bool(dados.get('em_dobro')),
                 hotel=dados.get('hotel') or 0,
                 adicionais=dados.get('adicionais') or 0,
                 outros=dados.get('outros') or 0,
-                grupo=dados.get('grupo') or None,
+                deslocamento_comprovado=dados.get('deslocamento_comprovado') or 0,
+                adiantamento_excepcional=bool(dados.get('adiantamento_excepcional')),
             )
         except ValueError as exc:
             return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)

@@ -162,7 +162,9 @@ def notify_pending_accountability():
     )
     overdue = [
         viagem for viagem in candidatos
-        if viagem.return_date and prazo_prestacao_contas(viagem.return_date) < hoje
+        if viagem.return_date and prazo_prestacao_contas(
+            viagem.return_date, outra_unidade=bool(viagem.funded_by_other_unit),
+        ) < hoje
     ]
 
     count = 0

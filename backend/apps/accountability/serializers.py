@@ -48,7 +48,9 @@ class AccountabilityReportSerializer(serializers.ModelSerializer):
     def get_trip(self, obj):
         from core.prazos import prazo_prestacao_contas
         t = obj.travel_request
-        prazo = prazo_prestacao_contas(t.return_date) if t.return_date else None
+        prazo = prazo_prestacao_contas(
+            t.return_date, outra_unidade=bool(t.funded_by_other_unit),
+        ) if t.return_date else None
         return {
             'id': str(t.id),
             'request_number': t.request_number,

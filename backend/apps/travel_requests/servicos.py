@@ -209,8 +209,25 @@ def etapa_pendente(travel: TravelRequest):
     )
 
 
+def adiantamentos_em_aberto(profile) -> int:
+    """Item 6, "c": viagens já encaminhadas cuja prestação ainda não foi enviada."""
+    from .models import TravelRequest
+    abertos = 0
+    viagens = TravelRequest.objects.filter(requester=profile).exclude(
+        status__in=('DRAFT', 'CANCELLED', 'CANCELLED_REQUESTER', 'REJECTED'),
+    )
+    for viagem in viagens:
+        relatorio = getattr(viagem, 'accountability_report', None)
+        if relatorio is None or relatorio.status == 'DRAFT':
+            abertos += 1
+    return abertos
+
+
 def pode_decidir(profile, travel, etapa) -> bool:
     if profile is None or etapa is None:
+        return False
+    # Deliberação 17/2012, item 7.1: vedada a autoconcessão.
+    if profile.id == travel.requester_id:
         return False
     if profile.profile_role == 'ADMIN':
         return True

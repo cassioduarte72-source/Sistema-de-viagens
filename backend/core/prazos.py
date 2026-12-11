@@ -93,14 +93,18 @@ def somar_dias_uteis(inicio: date, quantidade: int, feriados: set | None = None)
     return dia
 
 
-def prazo_prestacao_contas(data_retorno: date) -> date:
+def prazo_prestacao_contas(data_retorno: date, outra_unidade: bool = False) -> date:
     """
-    Prazo da PCV. Padrão: fim da viagem + 5 dias úteis
-    (PCV_DEADLINE_DAYS e PCV_DEADLINE_MODE=uteis|corridos).
+    Deliberação 17/2012, item 19: 5 dias úteis se a própria unidade custeia;
+    8 dias úteis se outra unidade custeia ou o empregado está fora da lotação.
+    PCV_DEADLINE_MODE=corridos usa dias corridos.
     """
     if not data_retorno:
         return None
-    dias = int(SystemConfig.get_value('PCV_DEADLINE_DAYS', '5') or '5')
+    if outra_unidade:
+        dias = int(SystemConfig.get_value('PCV_DEADLINE_OTHER_UNIT_DAYS', '8') or '8')
+    else:
+        dias = int(SystemConfig.get_value('PCV_DEADLINE_DAYS', '5') or '5')
     modo = (SystemConfig.get_value('PCV_DEADLINE_MODE', 'uteis') or 'uteis').strip().lower()
     if modo == 'corridos':
         return data_retorno + timedelta(days=dias)
