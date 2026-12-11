@@ -12,7 +12,7 @@ from django.utils import timezone
 from core.models import BaseModel
 
 # Status de viagem que NÃO ocupam agenda
-INACTIVE_TRIP_STATUSES = ('REJECTED', 'CANCELLED')
+INACTIVE_TRIP_STATUSES = ('REJECTED', 'CANCELLED', 'CANCELLED_REQUESTER')
 
 
 class Vehicle(BaseModel):
@@ -21,6 +21,7 @@ class Vehicle(BaseModel):
     year = models.PositiveIntegerField(null=True, blank=True, verbose_name='Ano')
     is_cargo = models.BooleanField(default=False, verbose_name='Carga')
     active = models.BooleanField(default=True, verbose_name='Ativo')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
 
     class Meta:
         db_table = 'fleet_vehicles'
@@ -46,6 +47,7 @@ class Driver(BaseModel):
         help_text='Desmarcado = terceirizado / SLT',
     )
     active = models.BooleanField(default=True, verbose_name='Ativo')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
 
     class Meta:
         db_table = 'fleet_drivers'
@@ -56,6 +58,17 @@ class Driver(BaseModel):
     def __str__(self):
         origin = 'Embrapa' if self.is_embrapa else 'SLT'
         return f'{self.name} ({origin})'
+
+    @property
+    def cnh_alert(self) -> str:
+        """OK, A_VENCER (30 dias) ou VENCIDA. A viagem não reserva CNH vencida."""
+        from datetime import timedelta
+        hoje = timezone.now().date()
+        if self.cnh_expiry < hoje:
+            return 'VENCIDA'
+        if self.cnh_expiry <= hoje + timedelta(days=30):
+            return 'A_VENCER'
+        return 'OK'
 
 
 class VehicleAssignment(BaseModel):
@@ -114,6 +127,13 @@ class VehicleAssignment(BaseModel):
                 )
             })
         if self.driver:
+            if self.driver.cnh_expiry < self.travel_request.departure_date:
+                raise ValidationError({
+                    'driver': (
+                        f'CNH de {self.driver.name} vence em {self.driver.cnh_expiry:%d/%m/%Y}, '
+                        f'antes da saída da viagem.'
+                    )
+                })
             d_conflicts = self._overlapping(
                 VehicleAssignment.objects.filter(driver=self.driver)
             )
@@ -210,6 +230,13 @@ class VehicleRequisition(BaseModel):
     # KM real (passo 23) — preenchido no fechamento
     actual_km = models.PositiveIntegerField(
         null=True, blank=True, verbose_name='KM Real',
+    )
+    # Finalização do SAGU: odômetro na saída e no retorno.
+    odometer_start = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name='Odômetro inicial',
+    )
+    odometer_end = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name='Odômetro final',
     )
 
     # Negativa do CHADM (passos 6–7)
@@ -416,3 +443,62 @@ class VehicleChecklist(BaseModel):
 
     def __str__(self):
         return f'{self.get_kind_display()} — {self.requisition.number}'
+
+
+class Fueling(BaseModel):
+    """Abastecimento. O custo da viagem é a soma dos abastecimentos ligados a ela."""
+
+    class FuelType(models.TextChoices):
+        GASOLINE = 'GASOLINE', 'Gasolina'
+        ETHANOL = 'ETHANOL', 'Etanol'
+        DIESEL = 'DIESEL', 'Diesel'
+
+    vehicle = models.ForeignKey(
+        Vehicle, on_delete=models.PROTECT,
+        related_name='fuelings', verbose_name='Veículo',
+    )
+    travel_request = models.ForeignKey(
+        'travel_requests.TravelRequest', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='fuelings',
+        verbose_name='Viagem',
+    )
+    requisition = models.ForeignKey(
+        VehicleRequisition, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='fuelings',
+        verbose_name='Requisição',
+    )
+    fueled_at = models.DateField(verbose_name='Data')
+    fuel_type = models.CharField(
+        max_length=12, choices=FuelType.choices, default=FuelType.DIESEL,
+        verbose_name='Combustível',
+    )
+    liters = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Litros')
+    unit_price = models.DecimalField(
+        max_digits=8, decimal_places=2, verbose_name='Preço por litro (R$)',
+    )
+    total_value = models.DecimalField(
+        max_digits=10, decimal_places=2, verbose_name='Total (R$)',
+    )
+    odometer_km = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name='Odômetro (km)',
+    )
+    station = models.CharField(max_length=120, blank=True, verbose_name='Posto')
+    notes = models.CharField(max_length=255, blank=True, verbose_name='Observação')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
+
+    class Meta:
+        db_table = 'fleet_fuelings'
+        verbose_name = 'Abastecimento'
+        verbose_name_plural = 'Abastecimentos'
+        ordering = ['-fueled_at']
+
+    def __str__(self):
+        return f'{self.vehicle.plate} · {self.liters} L em {self.fueled_at}'
+
+    def save(self, *args, **kwargs):
+        from decimal import Decimal, ROUND_HALF_UP
+        if self.liters is not None and self.unit_price is not None and not self.total_value:
+            self.total_value = (self.liters * self.unit_price).quantize(
+                Decimal('0.01'), rounding=ROUND_HALF_UP,
+            )
+        super().save(*args, **kwargs)

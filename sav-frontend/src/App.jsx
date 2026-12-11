@@ -12,6 +12,10 @@ import CaixaSLT from './components/CaixaSLT';
 import CaixaSOF from './components/CaixaSOF';
 import PrestacaoContas from './components/PrestacaoContas';
 import AnalisePCV from './components/AnalisePCV';
+import CaixaChefia from './components/CaixaChefia';
+import AgendaFrota from './components/AgendaFrota';
+import Cadastros from './components/Cadastros';
+import Painel from './components/Painel';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -61,6 +65,22 @@ export default function App() {
             <button className={`navlink ${view.name === 'analise-pcv' ? 'active' : ''}`}
               onClick={() => setView({ name: 'analise-pcv' })}>Análise de PCV</button>
           )}
+          {['SUPERVISOR', 'DIRECTOR', 'ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'caixa' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'caixa' })}>Caixa de aprovação</button>
+          )}
+          {['SIL', 'ADMIN', 'CHADM', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'agenda' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'agenda' })}>Agenda da frota</button>
+          )}
+          {['ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'cadastros' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'cadastros' })}>Cadastros</button>
+          )}
+          {['FINANCE', 'ADMIN', 'DIRECTOR', 'SIL', 'SUPERVISOR'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'painel' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'painel' })}>Painel</button>
+          )}
         </nav>
         <div className="spacer" />
         <div className="userbox">
@@ -100,9 +120,15 @@ export default function App() {
         )}
         {view.name === 'pcv' && <PrestacaoContas />}
         {view.name === 'analise-pcv' && <AnalisePCV />}
+        {view.name === 'caixa' && (
+          <CaixaChefia onOpen={(id) => setView({ name: 'detail', id, from: 'caixa' })} />
+        )}
+        {view.name === 'agenda' && <AgendaFrota />}
+        {view.name === 'cadastros' && <Cadastros />}
+        {view.name === 'painel' && <Painel />}
         {view.name === 'detail' && (
           <TripDetail tripId={view.id} user={user}
-            onBack={() => setView({ name: ['slt', 'sof'].includes(view.from) ? view.from : 'mine' })} />
+            onBack={() => setView({ name: ['slt', 'sof', 'caixa'].includes(view.from) ? view.from : 'mine' })} />
         )}
       </main>
     </div>

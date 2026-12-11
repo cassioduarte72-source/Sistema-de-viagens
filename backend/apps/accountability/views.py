@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import AccountabilityReport, ExpenseItem, AccountabilityRouting
+from .models import AccountabilityReport, ExpenseItem, AccountabilityRouting, ExpenseReceipt
 from .serializers import AccountabilityReportSerializer, ExpenseItemSerializer
 
 FINANCE_ROLES = ('FINANCE', 'TRAVEL_ANALYST', 'ADMIN')
@@ -61,19 +61,22 @@ class AccountabilityReportViewSet(viewsets.ModelViewSet):
         trips = (
             TravelRequest.objects
             .filter(Q(requester=profile) | Q(beneficiaries__full_name=profile.full_name))
-            .exclude(status__in=['DRAFT', 'CANCELLED', 'REJECTED'])
+            .exclude(status__in=['DRAFT', 'CANCELLED', 'CANCELLED_REQUESTER', 'REJECTED'])
             .distinct()
             .prefetch_related('beneficiaries', 'advances')
         )
         rows = []
         for t in trips:
             pcv = t.accountability_report if hasattr(t, 'accountability_report') else None
+            from core.prazos import prazo_prestacao_contas
+            prazo = prazo_prestacao_contas(t.return_date) if t.return_date else None
             rows.append({
                 'travel_request': str(t.id),
                 'request_number': t.request_number,
                 'roteiro': t.itinerary,
                 'departure_date': t.departure_date,
                 'return_date': t.return_date,
+                'vencimento_pcv': prazo,
                 'adiantamento': str(_trip_advance(t)),
                 'pcv_id': str(pcv.id) if pcv else None,
                 'pcv_status': pcv.get_status_display() if pcv else None,
@@ -108,6 +111,11 @@ class AccountabilityReportViewSet(viewsets.ModelViewSet):
         if report.status != AccountabilityReport.StatusChoices.DRAFT:
             return Response(
                 {'error': 'Apenas prestações em rascunho podem ser enviadas.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if report.somente_diarias and not (report.declaracao or '').strip():
+            return Response(
+                {'declaracao': 'Viagem só com diárias exige o despacho declarando isso.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         report.status = AccountabilityReport.StatusChoices.SUBMITTED
@@ -215,3 +223,33 @@ class ExpenseItemViewSet(viewsets.ModelViewSet):
         if not data.get('approved_value'):
             data['approved_value'] = data.get('proven_value') or Decimal('0.00')
         serializer.save()
+
+    @action(detail=True, methods=['post'], url_path='comprovante')
+    def comprovante(self, request, pk=None):
+        """Anexa nota, cartão de embarque ou outro arquivo (pdf, jpg, png, até 10 MB)."""
+        item = self.get_object()
+        arquivo = request.FILES.get('arquivo')
+        if arquivo is None:
+            return Response({'arquivo': 'Envie o arquivo no campo arquivo.'}, status=400)
+        if arquivo.size > 10 * 1024 * 1024:
+            return Response({'arquivo': 'O comprovante não pode passar de 10 MB.'}, status=400)
+        permitidos = {
+            'application/pdf', 'image/jpeg', 'image/png', 'image/webp',
+        }
+        tipo = (arquivo.content_type or '').split(';')[0].strip().lower()
+        if tipo and tipo not in permitidos:
+            return Response(
+                {'arquivo': 'Envie PDF ou imagem (JPG, PNG, WEBP).'},
+                status=400,
+            )
+        recibo = ExpenseReceipt.objects.create(
+            item=item,
+            arquivo=arquivo,
+            nome_original=arquivo.name,
+            enviado_por=request.user.profile,
+        )
+        return Response({
+            'id': str(recibo.id),
+            'nome_original': recibo.nome_original,
+            'arquivo': recibo.arquivo.url if recibo.arquivo else '',
+        }, status=201)

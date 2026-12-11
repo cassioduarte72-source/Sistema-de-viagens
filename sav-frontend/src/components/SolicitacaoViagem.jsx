@@ -22,11 +22,14 @@ function moedaParaValor(str) {
 // Ordenador da Despesa — fixo para a unidade (CNPMF)
 const ORDENADOR = { unidade: 'CNPMF', chefe: 'Francisco Ferraz Laranjeira Barbosa' };
 
-// Valores de diária (por localidade)
-const DIARIA_CAPITAL = 160;
-const DIARIA_INTERIOR = 128;
+// Tabela padrão do Decreto 11.872/2023 (grupo dos demais cargos).
+// O backend pode substituir estes números em /tabela-diarias/.
+const TABELA_PADRAO = { especial: 425, capital: 380, interior: 335, adicional: 95 };
+const ESPECIAIS = new Set([
+  'Brasília/DF', 'Manaus/AM', 'Rio de Janeiro/RJ', 'São Paulo/SP',
+]);
 
-// As 27 capitais (chave "Cidade/UF") — definem o valor de capital
+// As 27 capitais (chave "Cidade/UF") — a faixa "demais capitais"
 const CAPITAIS = new Set([
   'Rio Branco/AC', 'Maceió/AL', 'Macapá/AP', 'Manaus/AM', 'Salvador/BA', 'Fortaleza/CE',
   'Brasília/DF', 'Vitória/ES', 'Goiânia/GO', 'São Luís/MA', 'Cuiabá/MT', 'Campo Grande/MS',
@@ -35,8 +38,20 @@ const CAPITAIS = new Set([
   'Florianópolis/SC', 'São Paulo/SP', 'Aracaju/SE', 'Palmas/TO',
 ]);
 
-// Valor da diária conforme a localidade (capital x interior)
-const rateFor = (city) => (city ? (CAPITAIS.has(city) ? DIARIA_CAPITAL : DIARIA_INTERIOR) : 0);
+// Três faixas: Brasília/Manaus/Rio/São Paulo, demais capitais, interior.
+const rateFor = (city, tabela = TABELA_PADRAO) => {
+  if (!city) return 0;
+  const t = { ...TABELA_PADRAO, ...(tabela || {}) };
+  if (ESPECIAIS.has(city)) return Number(t.especial);
+  if (CAPITAIS.has(city)) return Number(t.capital);
+  return Number(t.interior);
+};
+const classeDe = (city) => {
+  if (!city) return '';
+  if (ESPECIAIS.has(city)) return 'ESPECIAL';
+  if (CAPITAIS.has(city)) return 'CAPITAL';
+  return 'INTERIOR';
+};
 
 // Qtd de diárias: dias entre início e fim, com o ÚLTIMO dia contando como meia.
 // Ex.: 01/08 a 03/08 = 2,5 diárias (dias 1 e 2 inteiros + dia 3 meia).
@@ -64,7 +79,7 @@ async function fetchCidadesBR() {
   return CIDADES_CACHE;
 }
 
-const EMPTY_DIARIA = () => ({ city: '', start_date: '', end_date: '' });
+const EMPTY_DIARIA = () => ({ city: '', start_date: '', end_date: '', hotel: '', additional: '' });
 const EMPTY_TICKET = () => ({ origin: '', destination: '', flight_date: '', estimated_value: '' });
 const EMPTY_ADV = () => ({ nature: '', value: '', justification: '' });
 
@@ -110,7 +125,9 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
   const [favorecido, setFavorecido] = useState(null);
   const [busca, setBusca] = useState('');
   const [resultados, setResultados] = useState([]);
-  const [favTipo, setFavTipo] = useState('EMPLOYEE'); // Empregado | Colaborador
+  const [favTipo, setFavTipo] = useState('EMPLOYEE'); // Empregado | Colaborador | Liberado
+  const [isMotorista, setIsMotorista] = useState(false);
+  const [tabela, setTabela] = useState(TABELA_PADRAO);
 
   // Busca de favorecidos no cadastro do SAGU, filtrada pelo tipo (Empregado/Colaborador)
   useEffect(() => {
@@ -130,6 +147,7 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
   useEffect(() => {
     api.wizardOptions().then(setOpts)
       .catch((e) => setError(firstError(e, 'Não foi possível carregar as opções.')));
+    api.tabelaDiarias().then((t) => setTabela({ ...TABELA_PADRAO, ...t })).catch(() => {});
     fetchCidadesBR().then(setCidades).catch(() => setCidades([])); // busca de cidades (IBGE)
   }, []);
 
@@ -156,9 +174,15 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
   const antecedencia = diasAntecedencia(form.departure_date);
   const precisaJustificativa = antecedencia !== null && antecedencia < JUSTIFICATIVA_DIAS;
 
+  const transporteOficial = form.vehicle_fleet === 'SIM';
+  const adicionalUnit = Number(tabela.adicional ?? 95);
   const totalDiarias = useMemo(
-    () => diarias.reduce((acc, d) => acc + calcDiarias(d.start_date, d.end_date) * rateFor(d.city), 0),
-    [diarias],
+    () => diarias.reduce((acc, d) => {
+      const qtd = calcDiarias(d.start_date, d.end_date);
+      const desloc = d.city && !transporteOficial ? adicionalUnit : 0;
+      return acc + qtd * rateFor(d.city, tabela) + Number(d.hotel || 0) + Number(d.additional || 0) + desloc;
+    }, 0),
+    [diarias, tabela, transporteOficial, adicionalUnit],
   );
   const totalAdiantamentos = useMemo(
     () => adiantamentos.reduce((acc, a) => acc + Number(a.value || 0), 0),
@@ -212,10 +236,12 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
       // Quantidade e valor são calculados (último dia = meia; capital x interior).
       for (const d of diarias.filter((x) => x.city || x.start_date)) {
         const qty = calcDiarias(d.start_date, d.end_date);
+        const desloc = d.city && form.vehicle_fleet !== 'SIM' ? adicionalUnit : 0;
         await api.addBeneficiary({
           travel_request: trip.id,
           full_name: favorecido.full_name,
-          beneficiary_type: favTipo,
+          beneficiary_type: favTipo === 'RELEASED' ? 'RELEASED' : favTipo,
+          is_driver: isMotorista,
           registration_number: favorecido.registration_number || '',
           cpf: favorecido.cpf || '',
           email: favorecido.email || '',
@@ -225,7 +251,11 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
           end_date: d.end_date || form.return_date,
           city: d.city,
           daily_quantity: String(qty || '0'),
-          daily_rate: String(rateFor(d.city) || '0'),
+          daily_rate: String(rateFor(d.city, tabela) || '0'),
+          hotel_value: d.hotel || '0',
+          additional_value: d.additional || '0',
+          displacement_additional: String(desloc),
+          locality_class: classeDe(d.city),
         });
       }
       // Outros Adiantamentos
@@ -291,7 +321,9 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
       {error && <div className="alert error" style={{ margin: 10 }}>{error}</div>}
 
       <div className="sdp-band">
-        Solicitação de Viagem Nacional para {favTipo === 'EMPLOYEE' ? 'Empregado' : 'Colaborador'}
+        Solicitação de Viagem Nacional para {
+          favTipo === 'EMPLOYEE' ? 'Empregado' : favTipo === 'RELEASED' ? 'Usuário liberado' : 'Colaborador'
+        }
       </div>
 
       {/* Favorecido — busca no cadastro do SAGU */}
@@ -306,6 +338,14 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
             <label style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
               <input type="radio" name="favtipo" checked={favTipo === 'COLLABORATOR'}
                 onChange={() => trocarTipo('COLLABORATOR')} /> Colaborador
+            </label>
+            <label style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+              <input type="radio" name="favtipo" checked={favTipo === 'RELEASED'}
+                onChange={() => trocarTipo('RELEASED')} /> Usuário liberado
+            </label>
+            <label style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+              <input type="checkbox" checked={isMotorista} onChange={(e) => setIsMotorista(e.target.checked)} />
+              Este favorecido é o motorista
             </label>
           </div></div>
         <div className="sdp-row"><div className="lbl">Buscar favorecido:</div>
@@ -410,13 +450,15 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
       </datalist>
       <table className="sdp-table" style={{ marginTop: 6 }}>
         <thead>
-          <tr><th>Localidade</th><th>Início</th><th>Fim</th><th>Qtd. Diárias</th><th>Valor Base (R$)</th><th>Total (R$)</th><th></th></tr>
+          <tr><th>Localidade</th><th>Início</th><th>Fim</th><th>Qtd.</th><th>Diária</th><th>Hotel</th><th>Adicionais</th><th>Desloc.</th><th>Total</th><th></th></tr>
         </thead>
         <tbody>
           {diarias.map((d, i) => {
             const qtd = calcDiarias(d.start_date, d.end_date);
-            const valor = rateFor(d.city);
-            const tipo = d.city ? (CAPITAIS.has(d.city) ? 'Capital' : 'Interior') : '';
+            const valor = rateFor(d.city, tabela);
+            const tipo = d.city ? (ESPECIAIS.has(d.city) ? 'Especial' : CAPITAIS.has(d.city) ? 'Capital' : 'Interior') : '';
+            const desloc = d.city && !transporteOficial ? adicionalUnit : 0;
+            const totalLinha = qtd * valor + Number(d.hotel || 0) + Number(d.additional || 0) + desloc;
             return (
               <tr key={i}>
                 <td>
@@ -427,7 +469,12 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
                 <td><input type="date" value={d.end_date} onChange={(e) => setDiaria(i, 'end_date', e.target.value)} /></td>
                 <td className="num">{qtd ? qtd.toLocaleString('pt-BR') : '—'}</td>
                 <td className="num">{valor ? money(valor) : '—'}{tipo && <span style={{ color: '#667', fontSize: 10 }}> ({tipo})</span>}</td>
-                <td className="num">{money(qtd * valor)}</td>
+                <td><input inputMode="decimal" style={{ width: 80 }} value={d.hotel}
+                  onChange={(e) => setDiaria(i, 'hotel', e.target.value.replace(',', '.'))} /></td>
+                <td><input inputMode="decimal" style={{ width: 80 }} value={d.additional}
+                  onChange={(e) => setDiaria(i, 'additional', e.target.value.replace(',', '.'))} /></td>
+                <td className="num">{d.city ? money(desloc) : '—'}</td>
+                <td className="num">{money(totalLinha)}</td>
                 <td>{diarias.length > 1 &&
                   <button type="button" className="sdp-mini rem" onClick={() => setDiarias((a) => a.filter((_, j) => j !== i))}>✕</button>}</td>
               </tr>
@@ -435,7 +482,15 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
           })}
         </tbody>
       </table>
-      <div className="sdp-total">Subtotal Diárias: {money(totalDiarias)}</div>
+      <div className="sdp-total">
+        Subtotal (diárias, hotel, adicionais
+        {transporteOficial ? '' : ' e adicional de deslocamento'}): {money(totalDiarias)}
+      </div>
+      {transporteOficial && (
+        <p style={{ margin: '0 10px 8px', fontSize: 12, color: '#667' }}>
+          Veículo oficial: o adicional de deslocamento (art. 8º) não é pago.
+        </p>
+      )}
 
       {/* Outros Adiantamentos */}
       <div className="sdp-band">Outros Adiantamentos</div>
@@ -466,7 +521,7 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
         </tbody>
       </table>
       <div className="sdp-total" style={{ fontSize: 13.5, borderTop: '2px solid #c4d2df', paddingTop: 8 }}>
-        Custo total da viagem (Diárias + Adiantamentos): {money(totalGeral)}
+        Custo total da viagem (diárias, deslocamento, hotel, adicionais e outros adiantamentos): {money(totalGeral)}
       </div>
 
       {/* Passagens Aéreas (só quando o meio é aéreo) */}
@@ -549,7 +604,17 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
                     <td>{at.description}</td>
                     <td className="num">{fmtDate(at.start_date)}</td>
                     <td className="num">{fmtDate(at.end_date)}</td>
-                    <td className="num">{money(at.balance)}</td>
+                    <td className="num">
+                      {money(at.orcamento?.disponivel ?? at.balance)}
+                      {at.orcamento?.alerta && (
+                        <div style={{ color: '#b45309', fontSize: 11 }}>Saldo baixo</div>
+                      )}
+                      {at.orcamento?.fonte && (
+                        <div style={{ color: '#667', fontSize: 11 }}>
+                          Fonte {at.orcamento.fonte} · CC {at.orcamento.centro_custo}
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

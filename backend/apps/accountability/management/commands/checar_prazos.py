@@ -1,10 +1,13 @@
 """
-checar_prazos — rotina diária de prazos da Prestação de Contas (PCV).
+checar_prazos — rotina diária de prazos da Prestação de Contas (PCV) e da CNH.
 
-Prazo da PCV = data de retorno da viagem + N dias (SystemConfig PCV_DEADLINE_DAYS, padrão 5).
+Prazo da PCV = fim da viagem + N dias úteis (PCV_DEADLINE_DAYS=5,
+PCV_DEADLINE_MODE=uteis). PCV_DEADLINE_MODE=corridos volta ao calendário
+corrido, se a unidade assim definir.
 - Falta 1 dia para o vencimento → e-mail ao solicitante/envolvidos com link.
 - 1 dia (ou mais) após o vencimento sem prestar contas → bloqueia o CPF do
   favorecido (inadimplente): ele não pode ser incluído em nova viagem até regularizar.
+- CNH que vence em 30 dias, ou que vence no dia, avisa o SLT.
 
 Em produção, agendar via Celery Beat (diário). Em desenvolvimento/simulação,
 rodar manualmente:  python manage.py checar_prazos
@@ -15,14 +18,15 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand
 
-from core.models import SystemConfig
+from core.prazos import prazo_prestacao_contas
+from apps.fleet.models import Driver
 from apps.travel_requests.models import TravelRequest
-from apps.users.models import Favorecido
+from apps.users.models import UserProfile, Favorecido
 
 # Status de PCV que contam como "prestou contas" (não é mais inadimplente)
-PCV_OK = ('SUBMITTED', 'APPROVED', 'CLOSED')
+PCV_OK = ('SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'CLOSED')
 # Status de viagem que não geram obrigação de PCV
-SEM_PCV = ('DRAFT', 'CANCELLED', 'REJECTED')
+SEM_PCV = ('DRAFT', 'CANCELLED', 'CANCELLED_REQUESTER', 'REJECTED')
 
 
 class Command(BaseCommand):
@@ -33,9 +37,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         hoje = date.fromisoformat(options['hoje']) if options.get('hoje') else date.today()
-        prazo_dias = int(SystemConfig.get_value('PCV_DEADLINE_DAYS', '5'))
 
-        avisados = bloqueados = 0
+        avisados = bloqueados = cnh_avisos = 0
         trips = (
             TravelRequest.objects
             .exclude(status__in=SEM_PCV)
@@ -45,7 +48,7 @@ class Command(BaseCommand):
         for t in trips:
             if not t.return_date:
                 continue
-            vencimento = t.return_date + timedelta(days=prazo_dias)
+            vencimento = prazo_prestacao_contas(t.return_date)
             pcv = t.accountability_report if hasattr(t, 'accountability_report') else None
             if pcv and pcv.status in PCV_OK:
                 continue  # já prestou contas
@@ -56,8 +59,10 @@ class Command(BaseCommand):
             if hoje >= vencimento + timedelta(days=1):
                 bloqueados += self._bloquear(t, vencimento)
 
+        cnh_avisos = self._avisar_cnh(hoje)
         self.stdout.write(self.style.SUCCESS(
-            f'checar_prazos ({hoje}): avisos enviados={avisados} | CPFs bloqueados={bloqueados}'
+            f'checar_prazos ({hoje}): avisos enviados={avisados} | '
+            f'CPFs bloqueados={bloqueados} | CNH={cnh_avisos}'
         ))
 
     def _destinatarios(self, t):
@@ -90,4 +95,38 @@ class Command(BaseCommand):
                 n += Favorecido.objects.filter(cpf=b.cpf, blocked=False).update(
                     blocked=True, blocked_reason=motivo,
                 )
+        return n
+
+    def _avisar_cnh(self, hoje):
+        """Avisa o SLT no dia em que a CNH entra na janela de 30 dias e no dia do vencimento."""
+        destinatarios = list(
+            UserProfile.objects.filter(profile_role__in=('SIL', 'ADMIN'), is_active=True)
+            .values_list('email', flat=True)
+        )
+        destinatarios = [d for d in destinatarios if d]
+        if not destinatarios:
+            return 0
+        n = 0
+        for motorista in Driver.objects.filter(active=True):
+            falta = (motorista.cnh_expiry - hoje).days
+            if falta not in (30, 0):
+                continue
+            texto = (
+                'vence hoje' if falta == 0
+                else f'vence em {motorista.cnh_expiry:%d/%m/%Y} (faltam 30 dias)'
+            )
+            send_mail(
+                subject=f'[SAV Embrapa] CNH de {motorista.name} {texto}',
+                message=(
+                    'Prezados,\n\n'
+                    f'A CNH de {motorista.name} ({motorista.cnh_number}) {texto}.\n'
+                    'Viagem com saída depois do vencimento não pode reservar este motorista.\n\n'
+                    f'Acesse o SAV: {settings.FRONTEND_URL}\n\n'
+                    'Atenciosamente,\nSistema de Autorização de Viagens — Embrapa'
+                ),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=destinatarios,
+                fail_silently=True,
+            )
+            n += 1
         return n

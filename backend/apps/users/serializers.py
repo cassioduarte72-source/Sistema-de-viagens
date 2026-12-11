@@ -23,6 +23,7 @@ class FavorecidoSerializer(serializers.ModelSerializer):
             'id', 'full_name', 'person_type', 'person_type_display',
             'registration_number', 'cpf', 'email',
             'unit', 'position', 'chief_name', 'address', 'bank_info',
+            'active', 'blocked', 'blocked_reason', 'is_example',
         ]
 
 

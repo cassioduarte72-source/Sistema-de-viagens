@@ -141,20 +141,29 @@ def notify_av_ready(self, travel_request_id: str):
 @shared_task
 def notify_pending_accountability():
     """
-    Tarefa periódica (diária) que notifica sobre prestações de contas pendentes.
-    Disparada via Celery Beat conforme configurado em settings.
+    Tarefa periódica (diária). O prazo é o de dias úteis (checar_prazos);
+    esta tarefa só reforça o lembrete das viagens já vencidas.
     """
     from apps.travel_requests.models import TravelRequest
-    from datetime import date, timedelta
+    from datetime import date
+    from core.prazos import prazo_prestacao_contas
 
-    # Viagens aprovadas que já retornaram há mais de 5 dias sem prestação de contas
-    cutoff_date = date.today() - timedelta(days=5)
-    overdue = TravelRequest.objects.filter(
-        status=TravelRequest.StatusChoices.APPROVED,
-        return_date__lte=cutoff_date,
-    ).select_related('requester').exclude(
-        accountability_report__isnull=False
+    hoje = date.today()
+    from django.db.models import Q
+    candidatos = TravelRequest.objects.filter(
+        status__in=[
+            TravelRequest.StatusChoices.APPROVED,
+            TravelRequest.StatusChoices.COMPLETED,
+        ],
+        return_date__lte=hoje,
+    ).select_related('requester').filter(
+        Q(accountability_report__isnull=True)
+        | ~Q(accountability_report__status__in=('SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'CLOSED')),
     )
+    overdue = [
+        viagem for viagem in candidatos
+        if viagem.return_date and prazo_prestacao_contas(viagem.return_date) < hoje
+    ]
 
     count = 0
     for travel in overdue:

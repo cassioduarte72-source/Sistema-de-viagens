@@ -23,6 +23,9 @@ from apps.fleet.views import (
 from apps.travel_requests.views import (
     SponsorViewSet, ResourceLineViewSet, FlightTicketViewSet, AdvanceViewSet,
 )
+from apps.travel_requests.relatorios import RelatorioViewSet
+from apps.users.views import FavorecidoViewSet
+from apps.fleet.views import FuelingViewSet
 
 router = DefaultRouter()
 router.register(r'travel-requests', TravelRequestViewSet, basename='travel-request')
@@ -42,6 +45,9 @@ router.register(r'sponsors', SponsorViewSet, basename='sponsor')
 router.register(r'resource-lines', ResourceLineViewSet, basename='resource-line')
 router.register(r'tickets', FlightTicketViewSet, basename='ticket')
 router.register(r'advances', AdvanceViewSet, basename='advance')
+router.register(r'relatorios', RelatorioViewSet, basename='relatorio')
+router.register(r'favorecidos-cadastro', FavorecidoViewSet, basename='favorecido')
+router.register(r'fleet/abastecimentos', FuelingViewSet, basename='fueling')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -52,3 +58,9 @@ urlpatterns = [
     path('api/v1/atividades-pesquisa/', research_activities_search, name='atividades-pesquisa'),
     path('api/v1/', include(router.urls)),
 ]
+
+from django.conf import settings
+from django.conf.urls.static import static
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

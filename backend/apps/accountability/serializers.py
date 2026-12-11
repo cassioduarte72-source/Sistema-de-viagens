@@ -1,11 +1,18 @@
 """apps/accountability/serializers.py"""
 from rest_framework import serializers
 from apps.users.serializers import UserProfileSummarySerializer
-from .models import AccountabilityReport, ExpenseItem, AccountabilityRouting
+from .models import AccountabilityReport, ExpenseItem, AccountabilityRouting, ExpenseReceipt
+
+
+class ExpenseReceiptSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpenseReceipt
+        fields = ['id', 'nome_original', 'arquivo', 'created_at']
 
 
 class ExpenseItemSerializer(serializers.ModelSerializer):
     item_type_display = serializers.CharField(source='get_item_type_display', read_only=True)
+    receipts = ExpenseReceiptSerializer(many=True, read_only=True)
 
     class Meta:
         model = ExpenseItem
@@ -39,10 +46,9 @@ class AccountabilityReportSerializer(serializers.ModelSerializer):
     valor_a_receber = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     def get_trip(self, obj):
-        from datetime import timedelta
-        from core.models import SystemConfig
+        from core.prazos import prazo_prestacao_contas
         t = obj.travel_request
-        prazo = int(SystemConfig.get_value('PCV_DEADLINE_DAYS', '5'))
+        prazo = prazo_prestacao_contas(t.return_date) if t.return_date else None
         return {
             'id': str(t.id),
             'request_number': t.request_number,
@@ -51,7 +57,7 @@ class AccountabilityReportSerializer(serializers.ModelSerializer):
             'objetivo': t.objective,
             'departure_date': t.departure_date,
             'return_date': t.return_date,
-            'vencimento_pcv': (t.return_date + timedelta(days=prazo)) if t.return_date else None,
+            'vencimento_pcv': prazo,
             'sei_process': t.sei_process,
             'empenho': t.commitment_number,
         }

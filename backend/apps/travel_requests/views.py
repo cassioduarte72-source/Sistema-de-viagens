@@ -116,15 +116,31 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        with transaction.atomic():
-            travel_request.submit()
+        from .servicos import OrcamentoInsuficiente, iniciar_fluxo, reservar
+        try:
+            with transaction.atomic():
+                reservar(travel_request, request.user.profile)
+                travel_request.submit()
+                iniciar_fluxo(travel_request)
 
-            # Cria registro de autorização pendente para o supervisor
-            TravelAuthorization.objects.create(
-                travel_request=travel_request,
-                authorizer=travel_request.requester.supervisor or travel_request.requester,
-                authorization_level=1,
-                decision=TravelAuthorization.DecisionChoices.PENDING,
+                # Cria registro de autorização pendente para o supervisor
+                # (compatível com a tela antiga de autorização eletrônica).
+                TravelAuthorization.objects.create(
+                    travel_request=travel_request,
+                    authorizer=travel_request.requester.supervisor or travel_request.requester,
+                    authorization_level=1,
+                    decision=TravelAuthorization.DecisionChoices.PENDING,
+                )
+        except OrcamentoInsuficiente as exc:
+            return Response(
+                {
+                    'error': str(exc),
+                    'disponivel': str(exc.disponivel),
+                    'solicitado': str(exc.solicitado),
+                    'linha': exc.linha.code,
+                    'alerta_saldo': True,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
             # Fluxo direto ao SLT: as requisições de veículo (Solicitadas)
@@ -148,8 +164,15 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
         """Cancela a solicitação. Apenas o próprio solicitante pode cancelar."""
         travel_request = self.get_object()
 
+        from .servicos import auditar, liberar
         try:
-            travel_request.cancel()
+            with transaction.atomic():
+                travel_request.cancel_by_requester()
+                liberar(travel_request, request.user.profile, 'Cancelada pelo solicitante')
+                auditar(
+                    travel_request, 'CANCEL', request.user.profile, request,
+                    depois={'status': travel_request.status},
+                )
         except ValueError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -166,6 +189,210 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                 status=status.HTTP_400_BAD_REQUEST
             )
         return super().update(request, *args, **kwargs)
+
+    @action(detail=False, methods=['get'], url_path='tabela-diarias')
+    def tabela_diarias(self, request):
+        """Valores vigentes para o formulário não duplicar a tabela no frontend."""
+        from .calculos import tabela_publica
+        return Response(tabela_publica())
+
+    @action(detail=False, methods=['post'], url_path='calcular')
+    def calcular(self, request):
+        """Calcula diárias, meia diária, adicional e adiantamento sem gravar."""
+        from datetime import date as date_cls
+        from .calculos import calcular_pedido
+        dados = request.data
+        try:
+            saida = date_cls.fromisoformat(dados.get('departure_date') or dados.get('saida'))
+            retorno = date_cls.fromisoformat(dados.get('return_date') or dados.get('retorno'))
+        except (TypeError, ValueError):
+            return Response(
+                {'error': 'Informe departure_date e return_date no formato AAAA-MM-DD.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            resultado = calcular_pedido(
+                saida=saida,
+                retorno=retorno,
+                cidade=dados.get('city') or dados.get('cidade') or '',
+                uf=dados.get('state') or dados.get('uf') or '',
+                internacional=bool(dados.get('is_international') or dados.get('internacional')),
+                sem_pernoite=bool(dados.get('sem_pernoite')),
+                hospedagem_pela_uniao=bool(dados.get('hospedagem_pela_uniao')),
+                transporte_oficial=bool(dados.get('transporte_oficial')),
+                localidades=int(dados.get('localidades') or 1),
+                hotel=dados.get('hotel') or 0,
+                adicionais=dados.get('adicionais') or 0,
+                outros=dados.get('outros') or 0,
+                grupo=dados.get('grupo') or None,
+            )
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({k: (str(v) if not isinstance(v, (bool, str)) else v) for k, v in resultado.items()})
+
+    @action(detail=False, methods=['get'], url_path='minha-caixa')
+    def minha_caixa(self, request):
+        """Etapas pendentes do papel do usuário (chefia ou ordenador, e os demais)."""
+        from .models import ApprovalDecision
+        from .servicos import pode_decidir
+        perfil = request.user.profile
+        pendentes = (
+            ApprovalDecision.objects
+            .filter(decision=ApprovalDecision.Decision.PENDING)
+            .select_related('travel_request', 'travel_request__requester', 'travel_request__destination')
+            .order_by('sequence')
+        )
+        linhas = []
+        for etapa in pendentes:
+            viagem = etapa.travel_request
+            if not pode_decidir(perfil, viagem, etapa):
+                continue
+            linhas.append({
+                'id': str(viagem.id),
+                'numero': viagem.request_number,
+                'solicitante': viagem.requester.full_name,
+                'roteiro': viagem.itinerary or str(viagem.destination or '—'),
+                'saida': viagem.departure_date,
+                'retorno': viagem.return_date,
+                'etapa': etapa.step_name,
+                'etapa_codigo': etapa.step_code,
+                'status': viagem.status,
+                'exemplo': viagem.is_example,
+            })
+        return Response(linhas)
+
+    @action(detail=True, methods=['post'], url_path='decidir')
+    def decidir_etapa(self, request, pk=None):
+        """Aprova ou não atende a etapa pendente da viagem."""
+        from .servicos import auditar, decidir
+        from apps.notifications.tasks import notify_status_changed
+        viagem = self.get_object()
+        decisao = request.data.get('decision') or request.data.get('decisao')
+        nota = request.data.get('note') or request.data.get('observacao') or ''
+        try:
+            etapa = decidir(viagem, request.user.profile, decisao, nota)
+        except PermissionError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        auditar(
+            viagem,
+            'APPROVE' if decisao == 'APPROVED' else 'REJECT',
+            request.user.profile, request,
+            depois={'etapa': etapa.step_code, 'decisao': decisao, 'status': viagem.status},
+        )
+        if request.data.get('send_email', True):
+            notify_status_changed.delay(str(viagem.id), viagem.status, nota or etapa.step_name)
+        viagem.refresh_from_db()
+        return Response(TravelRequestDetailSerializer(viagem, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], url_path='finalizar')
+    def finalizar(self, request, pk=None):
+        """
+        Finalização do SAGU: horários reais e, se houver veículo, odômetro
+        inicial e final. Pode ser chamada mesmo depois do empenho.
+        """
+        from django.utils import timezone as dj_tz
+        from django.utils.dateparse import parse_datetime
+        viagem = self.get_object()
+        saida = parse_datetime(request.data.get('actual_departure_at') or '')
+        retorno = parse_datetime(request.data.get('actual_return_at') or '')
+        if request.data.get('actual_departure_at') and saida is None:
+            return Response(
+                {'actual_departure_at': 'Use data e hora ISO (AAAA-MM-DDTHH:MM).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if request.data.get('actual_return_at') and retorno is None:
+            return Response(
+                {'actual_return_at': 'Use data e hora ISO (AAAA-MM-DDTHH:MM).'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if saida and dj_tz.is_naive(saida):
+            saida = dj_tz.make_aware(saida)
+        if retorno and dj_tz.is_naive(retorno):
+            retorno = dj_tz.make_aware(retorno)
+        if saida and retorno and retorno < saida:
+            return Response(
+                {'actual_return_at': 'O retorno real não pode ser anterior à saída real.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if saida:
+            viagem.actual_departure_at = saida
+        if retorno:
+            viagem.actual_return_at = retorno
+        odo_ini = request.data.get('odometer_start')
+        odo_fim = request.data.get('odometer_end')
+        requisicao = None
+        req_id = request.data.get('requisition_id')
+        if req_id or odo_ini or odo_fim:
+            qs = viagem.vehicle_requisitions.all()
+            requisicao = qs.filter(pk=req_id).first() if req_id else qs.order_by('-created_at').first()
+            if requisicao is None and (odo_ini or odo_fim):
+                return Response(
+                    {'requisition_id': 'Não há requisição de veículo para lançar o odômetro.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        if requisicao and (odo_ini not in (None, '') or odo_fim not in (None, '')):
+            try:
+                if odo_ini not in (None, ''):
+                    requisicao.odometer_start = int(odo_ini)
+                if odo_fim not in (None, ''):
+                    requisicao.odometer_end = int(odo_fim)
+            except (TypeError, ValueError):
+                return Response({'odometer_end': 'Odômetro deve ser um número inteiro.'}, status=400)
+            if (
+                requisicao.odometer_start is not None
+                and requisicao.odometer_end is not None
+                and requisicao.odometer_end < requisicao.odometer_start
+            ):
+                return Response(
+                    {'odometer_end': 'O odômetro final não pode ser menor que o inicial.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if requisicao.odometer_start is not None and requisicao.odometer_end is not None:
+                requisicao.actual_km = requisicao.odometer_end - requisicao.odometer_start
+            requisicao.save()
+        viagem.save(update_fields=['actual_departure_at', 'actual_return_at', 'updated_at'])
+        if viagem.can_transition_to(TravelRequest.StatusChoices.COMPLETED):
+            viagem.change_status(
+                TravelRequest.StatusChoices.COMPLETED,
+                changed_by=request.user.profile,
+                observation='Finalizada com horários reais.',
+            )
+        return Response(TravelRequestDetailSerializer(viagem, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], url_path='integracao')
+    def integracao(self, request, pk=None):
+        """
+        Grava identificadores de SEI/SIAFI/SAGU/SDP sem chamar esses sistemas.
+        Corpo: {system, kind, value} ou {slots: [{system, kind, value}, ...]}.
+        OB e AP também atualizam as colunas da viagem.
+        """
+        from .servicos import registrar_integracao
+        perfil = request.user.profile
+        if perfil.profile_role not in ('FINANCE', 'SIL', 'ADMIN', 'DIRECTOR'):
+            return Response({'error': 'Sem permissão para lançar integração.'}, status=403)
+        viagem = self.get_object()
+        slots = request.data.get('slots')
+        if not slots:
+            slots = [request.data]
+        gravados = []
+        for slot in slots:
+            system = (slot.get('system') or '').strip().upper()
+            kind = (slot.get('kind') or '').strip().upper()
+            value = slot.get('value') or ''
+            if not system or not kind:
+                return Response({'error': 'Cada item precisa de system e kind.'}, status=400)
+            obj = registrar_integracao(viagem, system, kind, value, slot.get('extra'))
+            if obj:
+                gravados.append({'system': obj.system, 'kind': obj.kind, 'value': obj.value})
+            if kind == 'OB':
+                viagem.payment_order = str(value)
+            if kind == 'AP':
+                viagem.payment_authorization = str(value)
+        viagem.save(update_fields=['payment_order', 'payment_authorization', 'updated_at'])
+        return Response({'slots': gravados, 'payment_order': viagem.payment_order,
+                         'payment_authorization': viagem.payment_authorization})
 
 
 class TravelAuthorizationViewSet(viewsets.ReadOnlyModelViewSet):
@@ -197,6 +424,15 @@ class TravelAuthorizationViewSet(viewsets.ReadOnlyModelViewSet):
         Hash = SHA256(travel_request_id + authorizer_id + timestamp + 'APPROVED')
         """
         authorization = self.get_object()
+        from .servicos import decidir, etapa_pendente
+        if etapa_pendente(authorization.travel_request):
+            try:
+                decidir(authorization.travel_request, request.user.profile, 'APPROVED', '')
+            except (PermissionError, ValueError) as exc:
+                codigo = status.HTTP_403_FORBIDDEN if isinstance(exc, PermissionError) else status.HTTP_400_BAD_REQUEST
+                return Response({'error': str(exc)}, status=codigo)
+            notify_decision_made.delay(str(authorization.travel_request_id), 'APPROVED')
+            return Response({'message': 'Etapa aprovada.', 'status': authorization.travel_request.status})
 
         with transaction.atomic():
             now = timezone.now()
@@ -236,6 +472,15 @@ class TravelAuthorizationViewSet(viewsets.ReadOnlyModelViewSet):
                 {'error': 'Justificativa é obrigatória ao rejeitar.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        from .servicos import decidir, etapa_pendente
+        if etapa_pendente(authorization.travel_request):
+            try:
+                decidir(authorization.travel_request, request.user.profile, 'REJECTED', justification)
+            except (PermissionError, ValueError) as exc:
+                codigo = status.HTTP_403_FORBIDDEN if isinstance(exc, PermissionError) else status.HTTP_400_BAD_REQUEST
+                return Response({'error': str(exc)}, status=codigo)
+            notify_decision_made.delay(str(authorization.travel_request_id), 'REJECTED')
+            return Response({'message': 'Solicitação não atendida.'})
 
         with transaction.atomic():
             now = timezone.now()

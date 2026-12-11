@@ -97,6 +97,57 @@ export const api = {
   addAdvance: (payload) => request('/advances/', { method: 'POST', body: payload }),
   activitiesByResponsavel: (nome) =>
     request(`/atividades-pesquisa/?responsavel=${encodeURIComponent(nome)}`),
+  tabelaDiarias: () => request('/travel-requests/tabela-diarias/'),
+  minhaCaixa: () => request('/travel-requests/minha-caixa/'),
+  decidir: (id, decision, note) =>
+    request(`/travel-requests/${id}/decidir/`, { method: 'POST', body: { decision, note, send_email: true } }),
+  finalizarViagem: (id, body) =>
+    request(`/travel-requests/${id}/finalizar/`, { method: 'POST', body }),
+  integracao: (id, slots) =>
+    request(`/travel-requests/${id}/integracao/`, { method: 'POST', body: { slots } }),
+  painel: () => request('/relatorios/painel/'),
+  gastos: (agrupar, inicio, fim) => {
+    const q = new URLSearchParams({ agrupar });
+    if (inicio) q.set('inicio', inicio);
+    if (fim) q.set('fim', fim);
+    return request(`/relatorios/gastos/?${q}`);
+  },
+  pcvPendentes: () => request('/relatorios/pcv-pendentes/'),
+  baixarAnual: async (ano) => {
+    const r = await fetch(`${BASE}/relatorios/anual/?ano=${ano}`, {
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+    });
+    if (!r.ok) throw new ApiError(r.status, null);
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = `viagens-${ano}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  },
+  agendaVeiculos: (start, end) => request(`/fleet/vehicles/agenda/?start=${start}&end=${end}`),
+  agendaMotoristas: (start, end) => request(`/fleet/drivers/agenda/?start=${start}&end=${end}`),
+  criarVeiculo: (body) => request('/fleet/vehicles/', { method: 'POST', body }),
+  criarMotorista: (body) => request('/fleet/drivers/', { method: 'POST', body }),
+  criarFavorecido: (body) => request('/favorecidos-cadastro/', { method: 'POST', body }),
+  listarFavorecidos: () => unwrap(request('/favorecidos-cadastro/')),
+  criarPatrocinador: (body) => request('/sponsors/', { method: 'POST', body }),
+  criarProjeto: (body) => request('/projects/', { method: 'POST', body }),
+  listarProjetos: () => unwrap(request('/projects/')),
+  listarPatrocinadores: () => unwrap(request('/sponsors/')),
+  abastecimentos: (tripId) => unwrap(request(`/fleet/abastecimentos/${tripId ? `?travel_request=${tripId}` : ''}`)),
+  criarAbastecimento: (body) => request('/fleet/abastecimentos/', { method: 'POST', body }),
+  enviarComprovante: async (itemId, file) => {
+    const data = new FormData();
+    data.append('arquivo', file);
+    const r = await fetch(`${BASE}/expense-items/${itemId}/comprovante/`, {
+      method: 'POST',
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      body: data,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, body);
+    return body;
+  },
 
   // ─── Prestação de Contas (PCV) ───────────────────────────────────────────
   pcvElegiveis: () => request('/accountability/elegiveis/'),

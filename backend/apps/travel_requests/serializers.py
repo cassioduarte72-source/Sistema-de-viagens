@@ -262,12 +262,32 @@ class BudgetAllocationSerializer(serializers.ModelSerializer):
 
 
 class ResearchActivitySerializer(serializers.ModelSerializer):
+    orcamento = serializers.SerializerMethodField()
+
     class Meta:
         model = ResearchActivity
         fields = [
             'id', 'code', 'description', 'responsible',
-            'start_date', 'end_date', 'balance',
+            'start_date', 'end_date', 'balance', 'is_example', 'orcamento',
         ]
+
+    def get_orcamento(self, obj):
+        linha = obj.budget_lines.filter(active=True).order_by('code').first()
+        if linha is None:
+            return None
+        return {
+            'codigo': linha.code,
+            'disponivel': str(linha.available),
+            'autorizado': str(linha.authorized_amount),
+            'reservado': str(linha.amount_reserved),
+            'consumido': str(linha.amount_consumed),
+            'fonte': linha.funding_source,
+            'centro_custo': linha.cost_center,
+            'plano_acao': linha.action_plan,
+            'unidade_executora': linha.executing_unit,
+            'alerta': linha.em_alerta,
+            'exemplo': linha.is_example,
+        }
 
 
 class TravelBeneficiarySerializer(serializers.ModelSerializer):

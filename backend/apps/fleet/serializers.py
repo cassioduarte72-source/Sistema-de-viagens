@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import (
     Vehicle, Driver, VehicleAssignment, VehicleRequisition, VehicleChecklist,
+    Fueling,
 )
 
 
@@ -11,6 +12,8 @@ class VehicleSerializer(serializers.ModelSerializer):
 
 
 class DriverSerializer(serializers.ModelSerializer):
+    cnh_alert = serializers.CharField(read_only=True)
+
     class Meta:
         model = Driver
         fields = '__all__'
@@ -80,3 +83,13 @@ class VehicleRequisitionSerializer(serializers.ModelSerializer):
 
     def get_allowed_transitions(self, obj):
         return obj.ALLOWED_TRANSITIONS.get(obj.status, [])
+
+
+class FuelingSerializer(serializers.ModelSerializer):
+    vehicle_label = serializers.CharField(source='vehicle.__str__', read_only=True)
+    fuel_type_display = serializers.CharField(source='get_fuel_type_display', read_only=True)
+    total_value = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
+
+    class Meta:
+        model = Fueling
+        fields = '__all__'

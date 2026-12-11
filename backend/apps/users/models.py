@@ -85,6 +85,7 @@ class Favorecido(BaseModel):
     class PersonType(models.TextChoices):
         EMPLOYEE = 'EMPLOYEE', 'Empregado'
         COLLABORATOR = 'COLLABORATOR', 'Colaborador'
+        RELEASED = 'RELEASED', 'Usuário liberado'
 
     full_name = models.CharField(max_length=200, verbose_name='Nome')
     person_type = models.CharField(
@@ -103,6 +104,7 @@ class Favorecido(BaseModel):
     # Bloqueio por inadimplência na prestação de contas (não pode nova viagem)
     blocked = models.BooleanField(default=False, verbose_name='Bloqueado (inadimplente)')
     blocked_reason = models.CharField(max_length=255, blank=True, verbose_name='Motivo do Bloqueio')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
 
     class Meta:
         db_table = 'favorecidos'

@@ -30,6 +30,7 @@ SAGU_STATUS_LABELS = {
     'APPROVED': 'Aprovada',
     'REJECTED': 'Não atendida',
     'CANCELLED': 'Cancelada',
+    'CANCELLED_REQUESTER': 'Cancelada pelo solicitante',
     'COMPLETED': 'Finalizada',
 }
 
@@ -63,6 +64,10 @@ class TravelRequestSaguActionsMixin:
         except ValueError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
+        if new_status in ('CANCELLED', 'CANCELLED_REQUESTER', 'REJECTED'):
+            from .servicos import liberar
+            liberar(travel, profile, f'Liberação ao passar para {new_status}')
+
         if send_email:
             from apps.notifications.tasks import notify_status_changed
             notify_status_changed.delay(
@@ -93,9 +98,17 @@ class TravelRequestSaguActionsMixin:
                 {'detail': 'Acesso restrito ao SLT.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        from django.db.models import Exists, OuterRef
+        from .models import ApprovalDecision
+        # Com o fluxo configurável, a caixa do SLT só mostra a etapa SLT
+        # (ou viagens antigas, que não têm trilha).
+        outra_etapa = ApprovalDecision.objects.filter(
+            travel_request=OuterRef('pk'), decision='PENDING',
+        ).exclude(step_code='SLT')
         trips = (
             TravelRequest.objects
             .filter(status=TravelRequest.StatusChoices.SUBMITTED)
+            .exclude(Exists(outra_etapa))
             .select_related('requester', 'destination')
             .order_by('-submitted_at')
         )
@@ -115,11 +128,27 @@ class TravelRequestSaguActionsMixin:
                 {'sei_process': 'Formato inválido. Use NNNNN.NNNNNN/AAAA-NN (ex.: 21186.001323/2026-15).'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        from .servicos import avancar_codigo, etapa_pendente, registrar_integracao
         travel = self.get_object()
+        etapa = etapa_pendente(travel)
+        if etapa and etapa.step_code != 'SLT':
+            return Response(
+                {'error': f'A viagem está na etapa {etapa.step_name}. O SEI entra na etapa do SLT.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         travel.sei_process = sei
         travel.save(update_fields=['sei_process', 'updated_at'])
-        # Ao informar o SEI, o pedido segue para o SOF (Em análise)
-        if sei and travel.status == TravelRequest.StatusChoices.SUBMITTED:
+        if sei:
+            registrar_integracao(travel, 'SEI', 'PROCESSO', sei)
+        # Com fluxo, a etapa SLT é que leva a viagem a "Em análise".
+        # Sem fluxo, mantém o atalho antigo.
+        avancou = False
+        if sei:
+            avancou = avancar_codigo(
+                travel, request.user.profile, 'SLT',
+                'SEI informado; encaminhado ao SOF.',
+            )
+        if sei and not avancou and travel.status == TravelRequest.StatusChoices.SUBMITTED:
             travel.change_status(
                 TravelRequest.StatusChoices.UNDER_REVIEW,
                 changed_by=request.user.profile,
@@ -139,9 +168,15 @@ class TravelRequestSaguActionsMixin:
         """Caixa do SOF: pedidos em análise (SEI informado), aguardando empenho."""
         if request.user.profile.profile_role not in SOF_ROLES:
             return Response({'detail': 'Acesso restrito ao SOF.'}, status=status.HTTP_403_FORBIDDEN)
+        from django.db.models import Exists, OuterRef
+        from .models import ApprovalDecision
+        outra_etapa = ApprovalDecision.objects.filter(
+            travel_request=OuterRef('pk'), decision='PENDING',
+        ).exclude(step_code='SOF')
         trips = (
             TravelRequest.objects
             .filter(status=TravelRequest.StatusChoices.UNDER_REVIEW)
+            .exclude(Exists(outra_etapa))
             .select_related('requester', 'destination')
             .order_by('-submitted_at')
         )
@@ -158,7 +193,14 @@ class TravelRequestSaguActionsMixin:
                 {'commitment_number': 'Formato inválido. Use AAAANE000000 (ex.: 2026NE000121).'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        from .servicos import etapa_pendente
         travel = self.get_object()
+        etapa = etapa_pendente(travel)
+        if etapa and etapa.step_code != 'SOF':
+            return Response(
+                {'error': f'A viagem está na etapa {etapa.step_name}. O empenho entra na etapa do SOF.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         travel.commitment_number = empenho
         valor = request.data.get('committed_value')
         if valor not in (None, ''):
@@ -168,17 +210,32 @@ class TravelRequestSaguActionsMixin:
             except (InvalidOperation, ValueError):
                 return Response({'committed_value': 'Valor inválido.'}, status=status.HTTP_400_BAD_REQUEST)
         travel.save(update_fields=['commitment_number', 'committed_value', 'updated_at'])
-        # Ao informar o empenho, o pedido é finalizado
-        if empenho and travel.status == TravelRequest.StatusChoices.UNDER_REVIEW:
+        from .servicos import avancar_codigo, consumir, registrar_integracao
+        if empenho:
+            registrar_integracao(travel, 'SIAFI', 'EMPENHO', empenho)
+            consumir(travel, request.user.profile, 'Consumo ao informar o empenho')
+        # Com fluxo, o empenho conclui a etapa SOF e a AV segue para o ordenador.
+        # Sem fluxo, o pedido é finalizado como antes.
+        avancou = False
+        if empenho:
+            avancou = avancar_codigo(
+                travel, request.user.profile, 'SOF',
+                'Empenho informado pelo SOF.',
+            )
+        if empenho and not avancou and travel.status == TravelRequest.StatusChoices.UNDER_REVIEW:
             travel.change_status(
                 TravelRequest.StatusChoices.COMPLETED,
                 changed_by=request.user.profile,
                 observation='Empenho informado pelo SOF; finalizada.',
             )
+        mensagem = (
+            'Empenho registrado. A viagem segue para o ordenador.'
+            if avancou else 'Empenho e valor salvos.'
+        )
         return Response({
             'commitment_number': travel.commitment_number,
             'committed_value': str(travel.committed_value) if travel.committed_value is not None else None,
-            'status': travel.status, 'message': 'Empenho e valor salvos.',
+            'status': travel.status, 'message': mensagem,
         })
 
     @action(detail=True, methods=['post'], url_path='concluir-sdp')

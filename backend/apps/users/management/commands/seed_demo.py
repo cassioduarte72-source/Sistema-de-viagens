@@ -7,9 +7,15 @@ from datetime import date, timedelta
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 
+from decimal import Decimal
+
 from apps.users.models import UserProfile, Favorecido
-from apps.fleet.models import Vehicle, Driver
-from apps.travel_requests.models import TravelRequest, Destination, ResearchActivity
+from apps.fleet.models import Vehicle, Driver, Fueling
+from apps.travel_requests.models import (
+    TravelRequest, Destination, ResearchActivity, ResearchProject,
+    FundingAgency, Sponsor, BudgetLine, BudgetMovement,
+)
+from apps.travel_requests.servicos import garantir_fluxo_padrao
 
 # Pessoas fictícias (representam o banco de favorecidos do SAGU): 5 empregados + 5 colaboradores
 DEMO_FAVORECIDOS = [
@@ -45,6 +51,7 @@ DEMO_USERS = [
     ('sof',    'sav@2026', 'Luciene Almeida Souza',  '310001', 'FINANCE', None),
     ('chadm',  'sav@2026', 'Marcos Andrade (CHADM)', '320002', 'CHADM', None),
     ('sil',    'sav@2026', 'Rita Barros (SIL/Frota)', '330003', 'SIL', None),
+    ('ordenador', 'sav@2026', 'Ordenador de Despesa (exemplo)', '340004', 'DIRECTOR', None),
 ]
 
 
@@ -76,13 +83,26 @@ class Command(BaseCommand):
                 profiles[username].supervisor = profiles[sup]
                 profiles[username].save(update_fields=['supervisor', 'updated_at'])
 
-        Vehicle.objects.get_or_create(
-            plate='EMB2A26', defaults={'model': 'Fiat Toro 4x4', 'year': 2024},
+        veiculo, _ = Vehicle.objects.get_or_create(
+            plate='EMB2A26',
+            defaults={'model': 'Fiat Toro 4x4', 'year': 2024, 'is_cargo': False, 'is_example': True},
         )
-        Driver.objects.get_or_create(
+        if not veiculo.is_example:
+            veiculo.is_example = True
+            veiculo.save(update_fields=['is_example', 'updated_at'])
+        motorista, _ = Driver.objects.get_or_create(
             cnh_number='00123456789',
-            defaults={'name': 'José dos Santos (SLT)', 'cnh_expiry': date(2029, 12, 31),
-                      'is_embrapa': False},
+            defaults={'name': '[EXEMPLO] José dos Santos (SLT)', 'cnh_expiry': date(2029, 12, 31),
+                      'is_embrapa': False, 'is_example': True},
+        )
+        Fueling.objects.get_or_create(
+            vehicle=veiculo, notes='[EXEMPLO] Abastecimento de demonstração',
+            defaults={
+                'fueled_at': date.today(), 'fuel_type': 'DIESEL',
+                'liters': Decimal('40.00'), 'unit_price': Decimal('6.19'),
+                'total_value': Decimal('247.60'), 'odometer_km': 15230,
+                'station': 'Posto exemplo — Cruz das Almas', 'is_example': True,
+            },
         )
 
         # Favorecidos (banco de pessoas do SAGU) — recria o conjunto fictício
@@ -94,7 +114,14 @@ class Command(BaseCommand):
                 email=f"{nome.split()[0].lower()}@embrapa.br",
                 address='Rua Embrapa, s/n - Cruz das Almas/BA',
                 bank_info='Banco do Brasil - Ag. 0000-0 C/C 00000-0',
+                is_example=True,
             )
+        Favorecido.objects.create(
+            full_name='[EXEMPLO] Usuário liberado', person_type='RELEASED',
+            registration_number='LIB-9001', cpf='000.000.000-00', unit='CNPMF',
+            position='Colaborador eventual', is_example=True,
+            email='liberado.exemplo@embrapa.br',
+        )
 
         # Favorecido do exemplo real (documentos AV/PCV) — dados exatos
         Favorecido.objects.create(
@@ -103,19 +130,35 @@ class Command(BaseCommand):
             position='Chefe Geral', chief_name='FRANCISCO FERRAZ LARANJEIRA BARBOSA',
             email='francisco@embrapa.br', address='Cruz das Almas/BA',
             bank_info='Banco do Brasil - Ag. 04146 C/C 00000101893',
+            is_example=True,
         )
 
         # Atividades de pesquisa / Plano de Ação (recria o conjunto fictício)
+        BudgetMovement.objects.filter(line__is_example=True).delete()
+        BudgetLine.objects.filter(is_example=True).delete()
         ResearchActivity.objects.all().delete()
         for code, titulo, responsavel, saldo in DEMO_ATIVIDADES:
-            ResearchActivity.objects.create(
-                code=code, description=titulo, responsible=responsavel,
+            atividade = ResearchActivity.objects.create(
+                code=code, description=f'[EXEMPLO] {titulo}', responsible=responsavel,
                 start_date=date(2026, 1, 1), end_date=date(2026, 12, 31),
-                balance=saldo,
+                balance=saldo, is_example=True,
+            )
+            BudgetLine.objects.create(
+                code=f'EX-{code}',
+                name=f'[EXEMPLO] {titulo[:180]}',
+                activity=atividade,
+                action_plan=code,
+                cost_center='CC-CNPMF-EXEMPLO',
+                funding_source='1000000000',
+                executing_unit='CNPMF',
+                fiscal_year=2026,
+                authorized_amount=Decimal(str(saldo)),
+                alert_percent=20,
+                is_example=True,
             )
 
         # Viagem de exemplo para o solicitante — dá onde abrir a requisição de veículo
-        DEMO_OBJECTIVE = 'Reunião técnica em Brasília (viagem de demonstração)'
+        DEMO_OBJECTIVE = '[EXEMPLO] Reunião técnica em Brasília (viagem de demonstração)'
         dest, _ = Destination.objects.get_or_create(
             city='Brasília', defaults={'state': 'DF'},
         )
@@ -132,7 +175,30 @@ class Command(BaseCommand):
                 return_date=date.today() + timedelta(days=12),
                 objective=DEMO_OBJECTIVE,
                 status=TravelRequest.StatusChoices.APPROVED,
+                is_example=True,
             )
+
+        agencia, _ = FundingAgency.objects.get_or_create(
+            acronym='FAPESB',
+            defaults={'name': '[EXEMPLO] Fundação de Amparo à Pesquisa do Estado da Bahia'},
+        )
+        ResearchProject.objects.get_or_create(
+            number='EXEMPLO-FAPESB-2026',
+            defaults={
+                'name': '[EXEMPLO] Projeto externo de demonstração',
+                'responsible': 'Ana Paula Menezes',
+                'is_external': True,
+                'funding_agency': agencia,
+                'start_date': date(2026, 1, 1),
+                'end_date': date(2026, 12, 31),
+                'is_example': True,
+            },
+        )
+        Sponsor.objects.get_or_create(
+            name='[EXEMPLO] Patrocinador Demonstração Ltda',
+            defaults={'document': '00000000000191', 'is_example': True},
+        )
+        garantir_fluxo_padrao()
 
         self.stdout.write(self.style.SUCCESS('Ambiente de demonstração pronto. Logins (senha: sav@2026):'))
         self.stdout.write('  cassio  -> solicitante (portal Minhas Viagens / wizard)')
@@ -140,3 +206,7 @@ class Command(BaseCommand):
         self.stdout.write('  sof     -> financeiro (SOF)')
         self.stdout.write('  chadm   -> CHADM (analisa recursos da requisicao de veiculo)')
         self.stdout.write('  sil     -> SLT (caixa de entrada, lanca no SDP, frota/veiculos)')
+        self.stdout.write('  ordenador -> ordenador de despesa (autoriza a AV)')
+        self.stdout.write(self.style.WARNING(
+            'Todos os cadastros deste comando são EXEMPLO (is_example=true ou prefixo [EXEMPLO]).'
+        ))
