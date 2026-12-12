@@ -20,7 +20,7 @@ function moedaParaValor(str) {
 }
 
 // Ordenador da Despesa — fixo para a unidade (CNPMF)
-const ORDENADOR = { unidade: 'CNPMF', chefe: 'Francisco Ferraz Laranjeira Barbosa' };
+const ORDENADOR = { unidade: 'CNPMF', chefe: 'Helena Costa Exemplo' };
 
 // Tabela da Embrapa vigente em 01/05/2025 (categoria I). O backend pode substituir.
 const TABELA_PADRAO = {

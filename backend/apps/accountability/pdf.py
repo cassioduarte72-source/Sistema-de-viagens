@@ -186,7 +186,7 @@ def build_pcv_pdf(report):
     ass = Table([
         [_p('ATESTADO POR (SOF):', bold=True), _p('AUTORIZADO POR (Ordenador):', bold=True)],
         [_p((report.reviewed_by.full_name if report.reviewed_by else '')),
-         _p('Francisco Ferraz Laranjeira Barbosa')],
+         _p('Helena Costa Exemplo')],
         [_p('Data / Assinatura'), _p('Data / Assinatura')],
     ], colWidths=[90 * mm, 90 * mm], rowHeights=[8 * mm, 12 * mm, 8 * mm])
     ass.setStyle(TableStyle([
