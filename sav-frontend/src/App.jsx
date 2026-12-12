@@ -23,6 +23,7 @@ import Relatorios from './components/Relatorios';
 import Configuracao from './components/Configuracao';
 import Alcadas from './components/Alcadas';
 import Manutencao from './components/Manutencao';
+import OrdensBancarias from './components/OrdensBancarias';
 import Impressao from './components/Impressao';
 import Notificacoes from './components/Notificacoes';
 import Envios from './components/Envios';
@@ -98,6 +99,10 @@ export default function App() {
           {['FINANCE', 'ADMIN'].includes(user.profile_role) && (
             <button className={`navlink ${view.name === 'conciliacao' ? 'active' : ''}`}
               onClick={() => setView({ name: 'conciliacao' })}>Conciliação SAGU</button>
+          )}
+          {['FINANCE', 'ADMIN'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'ordens' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'ordens' })}>Ordens bancárias</button>
           )}
           {['ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
             <button className={`navlink ${view.name === 'sei' ? 'active' : ''}`}
@@ -187,6 +192,7 @@ export default function App() {
         {view.name === 'envios' && <Envios />}
         {view.name === 'alcadas' && <Alcadas />}
         {view.name === 'manutencao' && <Manutencao />}
+        {view.name === 'ordens' && <OrdensBancarias />}
         {view.name === 'impressao' && (
           <Impressao tipo={view.tipo} onBack={() => setView({ name: 'relatorios' })} />
         )}

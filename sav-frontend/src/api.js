@@ -268,6 +268,25 @@ export const api = {
   salvarAviso: (id, body) => request(`/avisos/${id}/`, { method: 'PATCH', body }),
   envios: () => unwrap(request('/envios/')),
   reenviarEmail: (id) => request(`/envios/${id}/reenviar/`, { method: 'POST' }),
+  ordensFonte: () => request('/ordens-bancarias/fonte/'),
+  pagamentosOb: (viagem) => request(`/ordens-bancarias/pagamentos/${viagem ? `?viagem=${viagem}` : ''}`),
+  ordensImportacoes: () => request('/ordens-bancarias/importacoes/'),
+  vincularOb: (linhaId, pagamento) => request(
+    `/ordens-bancarias/linhas/${linhaId}/vincular/`,
+    { method: 'POST', body: { pagamento } },
+  ),
+  async importarConob(arquivo) {
+    const data = new FormData();
+    data.append('arquivo', arquivo);
+    const r = await fetch(`${BASE}/ordens-bancarias/importar/`, {
+      method: 'POST',
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      body: data,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, body);
+    return body;
+  },
 };
 
 /** Normaliza respostas paginadas do DRF ({results:[...]}) para lista simples. */

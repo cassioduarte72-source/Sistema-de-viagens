@@ -64,9 +64,15 @@ export default function TripDetail({ tripId, user, onBack }) {
   const [empenho, setEmpenho] = useState('');
   const [valor, setValor] = useState('');
   const [empenhoMsg, setEmpenhoMsg] = useState('');
+  const [pagamentos, setPagamentos] = useState([]);
+  const [copiadoCodigo, setCopiadoCodigo] = useState('');
 
   useEffect(() => {
     api.trip(tripId).then(setTrip).catch((e) => setError(firstError(e)));
+    const papel = user?.profile_role;
+    if (papel === 'FINANCE' || papel === 'ADMIN') {
+      api.pagamentosOb(tripId).then(setPagamentos).catch(() => {});
+    }
     api.statusHistory(tripId).then(setHistory).catch(() => {});
   }, [tripId]);
 
@@ -352,6 +358,22 @@ export default function TripDetail({ tripId, user, onBack }) {
             <button className="btn ghost">Registrar finalização</button>
           </form>
         </div>
+
+        {isSOF && pagamentos.length > 0 && (
+          <div className="card block">
+            <h3>Texto para o documento hábil no SIAFI</h3>
+            <p className="hint">Copie e cole na observação do pagamento. O código casa a ordem bancária na importação da planilha.</p>
+            {pagamentos.map((p) => (
+              <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+                <code>{p.texto}</code>
+                <button type="button" className="btn ghost" onClick={() => {
+                  navigator.clipboard.writeText(p.texto);
+                  setCopiadoCodigo(p.id);
+                }}>{copiadoCodigo === p.id ? 'Copiado' : 'Copiar'}</button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {(isSOF || trip.payment_order || trip.payment_authorization) && (
           <div className="card block">

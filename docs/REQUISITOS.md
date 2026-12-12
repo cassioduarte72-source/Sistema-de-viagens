@@ -172,3 +172,13 @@ Campos: tipo da chave (CPF, CNPJ, e-mail, telefone ou aleatória), a chave, o no
 - Ordem da chefia, do SLT, do SOF e do ordenador: `ApprovalRoute` no admin.
 
 Dados de `seed_demo` estão marcados com `is_example` ou com o prefixo `[EXEMPLO]`. Não são movimento real da unidade.
+
+## 8. Ordens bancárias
+
+Cada parcela (adiantamento, diárias ou acerto) recebe um código curto e único, no formato `SAGU V2026-0123 ADT` (diárias usam `DIA`, acerto usa `ACE`). Na tela de ordens bancárias, e no detalhe da viagem para a SOF, o texto já vem pronto, com botão de copiar, para colar na observação do documento hábil no SIAFI.
+
+A fonte principal é a planilha CSV ou XLSX do Tesouro Gerencial. O cabeçalho é reconhecido pelo nome (número da OB, data, CPF/CNPJ, nome, valor e observação). Se a observação trouxer o código `SAGU V...`, o casamento é por ele, com prioridade máxima, e a parcela é registrada na hora. Sem o código, o casamento é CPF mais valor exato; a data de emissão desempata. Casamento único registra a OB e, quando todas as parcelas da viagem têm OB, encerra a viagem e grava o histórico. Empate fica em dúvida, para a SOF escolher.
+
+A fonte alternativa é o PDF da tela CONOB do SIAFI, texto sem CPF. O cabeçalho traz `SIAFI2026-DOCUMENTO-CONSULTA-CONOB`, a UG emitente e a data `10Dez26`. Cada linha tem o número com seis dígitos, o nome cortado em 19 caracteres, o TP, o valor e o estado `SACADA` ou `CANCELADA`. O número gravado é `{ano}OB{número}`. Canceladas, o rodapé `PF1=AJUDA` e a marca `CONTINUA` são ignorados. O casamento é pelo prefixo de 19 caracteres do nome, sem acento e em maiúsculas, mais o valor exato; a data desempata. Nada disso é registrado sozinho: a SOF confirma na tela de conferência. Se havia mais de um candidato, confirmar não encerra a viagem automaticamente.
+
+A mesma OB não entra duas vezes. Cada carga fica no log. O adaptador reserva o nome `api` para o Portal da Transparência ou o SIAFI, ainda desligado. A fixture `backend/tests/fixtures/conob_exemplo.pdf` usa só nomes fictícios.
