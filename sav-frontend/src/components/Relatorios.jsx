@@ -30,31 +30,26 @@ export default function Relatorios({ onImpressao }) {
     } catch (e) { setErro(firstError(e)); }
   }
 
-  const codigos = tributos?.aliquotas || [];
-
   return (
     <>
       <h1 className="page-title">Relatórios</h1>
-      <p className="page-sub">Tributos por colaborador, gerador de relatórios salvos e pedidos de passaporte. O painel de gastos fica em outro menu.</p>
+      <p className="page-sub">Valores por favorecido, gerador de relatórios salvos e pedidos de passaporte. O painel de gastos fica em outro menu.</p>
       {erro && <div className="alert error">{erro}</div>}
       <div className="card block">
-        <h3>Tributos por colaborador</h3>
+        <h3>Valores por favorecido</h3>
+        <p className="hint">Valor de diárias e despesas de cada favorecido, sem retenção.</p>
         <table className="table">
           <thead>
-            <tr>
-              <th>Colaborador</th><th>Base</th>
-              {codigos.map((a) => <th key={a.codigo}>{a.nome} ({a.aliquota}%)</th>)}
-            </tr>
+            <tr><th>Favorecido</th><th>Valor</th></tr>
           </thead>
           <tbody>
             {(tributos?.linhas || []).map((l) => (
               <tr key={l.colaborador}>
                 <td>{l.colaborador}</td>
                 <td className="mono">{money(l.base)}</td>
-                {codigos.map((a) => <td key={a.codigo} className="mono">{money(l.tributos[a.codigo])}</td>)}
               </tr>
             ))}
-            {(tributos?.linhas || []).length === 0 && <tr><td colSpan={2 + codigos.length}>Nenhum colaborador com valor.</td></tr>}
+            {(tributos?.linhas || []).length === 0 && <tr><td colSpan={2}>Nenhum favorecido com valor.</td></tr>}
           </tbody>
         </table>
       </div>

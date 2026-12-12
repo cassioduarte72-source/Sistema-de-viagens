@@ -51,7 +51,7 @@ export default function Passagens() {
       const fatura = await api.criarFatura({ agency: agencia, gross_amount: form.fatura, status: 'EDITING' });
       const credito = await api.criarCredito({ invoice: fatura.id, amount: form.fatura });
       await api.criarCarta({ credit_request: credito.id, gross_amount: form.fatura });
-      setMsg('Fatura, solicitação de crédito e carta com as alíquotas atuais foram geradas.');
+      setMsg('Fatura lançada. O valor a pagar é o da fatura, sem retenção.');
       carregar();
     } catch (e) { setErro(firstError(e)); }
   }
@@ -65,7 +65,7 @@ export default function Passagens() {
         pix_holder_name: 'Ideias Turismo', pix_holder_document: '11222333000181',
       });
       await api.criarSolicitacaoPagamento({ payment_authorization: aut.id, amount: carta.gross_amount });
-      setMsg('Pagamento da fatura autorizado e solicitado.');
+      setMsg('Pagamento autorizado pelo valor da fatura, sem retenção.');
       carregar();
     } catch (e) { setErro(firstError(e)); }
   }
@@ -94,7 +94,7 @@ export default function Passagens() {
   return (
     <>
       <h1 className="page-title">Passagens e faturas</h1>
-      <p className="page-sub">Requisição de transporte, bilhete, fatura da agência, crédito, carta com retenções e autorização de pagamento.</p>
+      <p className="page-sub">O valor a pagar é o da fatura, sem retenção.</p>
       {erro && <div className="alert error">{erro}</div>}
       {msg && <div className="alert warn">{msg}</div>}
       <div className="card block">
@@ -111,19 +111,17 @@ export default function Passagens() {
       <div className="card block">
         <h3>Cartas de crédito</h3>
         <table className="table">
-          <thead><tr><th>Carta</th><th>Bruto</th><th>IRRF</th><th>INSS</th><th>ISS</th><th></th></tr></thead>
+          <thead><tr><th>Carta</th><th>Valor da fatura</th><th>A pagar</th><th></th></tr></thead>
           <tbody>
             {dados.cartas.map((c) => (
               <tr key={c.id}>
                 <td className="mono">{c.number}</td>
                 <td className="mono">{money(c.gross_amount)}</td>
-                <td className="mono">{money(c.irrf)}</td>
-                <td className="mono">{money(c.inss)}</td>
-                <td className="mono">{money(c.iss)}</td>
+                <td className="mono">{money(c.gross_amount)}</td>
                 <td><button className="btn ghost" onClick={() => autorizar(c)}>Autorizar e solicitar pagamento</button></td>
               </tr>
             ))}
-            {dados.cartas.length === 0 && <tr><td colSpan={6}>Nenhuma carta.</td></tr>}
+            {dados.cartas.length === 0 && <tr><td colSpan={4}>Nenhuma carta.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -156,7 +154,7 @@ export default function Passagens() {
       <div className="card block">
         <h3>Faturas e solicitações de crédito</h3>
         <table className="table">
-          <thead><tr><th>Fatura</th><th>Situação</th><th>Bruto</th></tr></thead>
+          <thead><tr><th>Fatura</th><th>Situação</th><th>Valor</th></tr></thead>
           <tbody>
             {dados.faturas.map((f) => (
               <tr key={f.id}><td className="mono">{f.number}</td><td>{FATURA[f.status] || f.status}</td><td className="mono">{money(f.gross_amount)}</td></tr>
