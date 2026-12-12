@@ -125,7 +125,7 @@ class SdpViewSet(viewsets.ViewSet):
     def impostos(self, request):
         return Response([
             {'codigo': p.code, 'nome': p.name, 'aliquota': str(p.rate)}
-            for p in TaxParameter.objects.filter(active=True, code='IRRF')
+            for p in TaxParameter.objects.none()
         ])
 
     @action(detail=False, methods=['get', 'post'], url_path='relatorios-salvos')
@@ -211,7 +211,7 @@ class AgencyViewSet(viewsets.ModelViewSet):
 
 
 class TaxParameterViewSet(viewsets.ModelViewSet):
-    queryset = TaxParameter.objects.filter(code='IRRF')
+    queryset = TaxParameter.objects.exclude(code__in=('IRRF', 'INSS', 'ISS'))
     serializer_class = type('TaxSerializer', (serializers.ModelSerializer,), {
         'Meta': type('Meta', (), {'model': TaxParameter, 'fields': '__all__'}),
     })

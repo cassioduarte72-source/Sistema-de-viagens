@@ -90,24 +90,22 @@ class TestCotasEImpostos(TestCase):
         with pytest.raises(ValueError):
             confirmar_cota(viagem, cota, Decimal('9999.00'), perfil)
 
-    def test_retencoes_parametrizadas(self):
+    def test_fatura_sem_retencao(self):
         TaxParameter.objects.create(code='IRRF', name='IRRF', rate=Decimal('1.500'))
         TaxParameter.objects.create(code='INSS', name='INSS', rate=Decimal('11.000'))
         TaxParameter.objects.create(code='ISS', name='ISS', rate=Decimal('5.000'))
         ret = calcular_retencoes(Decimal('1000.00'))
-        assert ret['irrf'] == Decimal('15.00')
-        assert 'inss' not in ret
-        assert 'iss' not in ret
+        assert ret['irrf'] == Decimal('0')
         assert ret['net'] == Decimal('1000.00')
         agencia = TravelAgency.objects.create(name='IDEIAS TURISMO LTDA')
         fatura = Invoice.objects.create(agency=agencia, gross_amount=Decimal('1000.00'))
         pedido = CreditRequest.objects.create(invoice=fatura, amount=Decimal('1000.00'), number='CNPMF-000001/2026')
         carta = CreditLetter.objects.create(
             credit_request=pedido, gross_amount=Decimal('1000.00'), number='CNPMF-000002/2026',
-            inss=Decimal('110.00'), iss=Decimal('50.00'),
+            irrf=Decimal('15.00'), inss=Decimal('110.00'), iss=Decimal('50.00'),
         )
         preencher_carta(carta)
-        assert carta.irrf == Decimal('15.00')
+        assert carta.irrf == Decimal('0')
         assert carta.inss == Decimal('0')
         assert carta.iss == Decimal('0')
         assert carta.net_amount == Decimal('1000.00')

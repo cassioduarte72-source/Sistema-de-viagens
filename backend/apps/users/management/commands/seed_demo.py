@@ -346,10 +346,7 @@ class Command(BaseCommand):
                 'is_example': True,
             },
         )
-        TaxParameter.objects.filter(code__in=('INSS', 'ISS')).delete()
-        TaxParameter.objects.update_or_create(
-            code='IRRF', defaults={'name': 'IRRF', 'rate': Decimal('1.500'), 'active': True},
-        )
+        TaxParameter.objects.filter(code__in=('IRRF', 'INSS', 'ISS')).delete()
         for carta in CreditLetter.objects.all():
             preencher_carta(carta)
 

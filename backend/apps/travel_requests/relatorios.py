@@ -269,28 +269,26 @@ class RelatorioViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['get'], url_path='tributos')
     def tributos(self, request):
-        """Relatório de tributos por colaborador, com as alíquotas cadastradas."""
+        """Base por colaborador. A fatura de passagens não tem retenção de IRRF, INSS ou ISS."""
         negado = self._negar(request)
         if negado:
             return negado
         from decimal import Decimal
         from apps.travel_requests.models import TravelBeneficiary
-        from apps.travel_requests.sdp_models import TaxParameter
-        taxas = list(TaxParameter.objects.filter(active=True, code='IRRF').order_by('code'))
         baldes = {}
         for b in TravelBeneficiary.objects.exclude(
             travel_request__status__in=('DRAFT', 'CANCELLED', 'CANCELLED_REQUESTER', 'REJECTED'),
         ):
             item = baldes.setdefault(b.full_name, {'colaborador': b.full_name, 'base': Decimal('0')})
             item['base'] += b.total_value or 0
-        linhas = []
-        for nome, item in sorted(baldes.items()):
-            tributos = {}
-            for taxa in taxas:
-                tributos[taxa.code] = str((item['base'] * (taxa.rate or 0) / Decimal('100')).quantize(Decimal('0.01')))
-            linhas.append({'colaborador': nome, 'base': str(item['base'].quantize(Decimal('0.01'))), 'tributos': tributos})
+        linhas = [
+            {'colaborador': nome, 'base': str(item['base'].quantize(Decimal('0.01'))), 'tributos': {}}
+            for nome, item in sorted(baldes.items())
+        ]
         return Response({
-            'aliquotas': [{'codigo': t.code, 'nome': t.name, 'aliquota': str(t.rate)} for t in taxas],
+            'aliquotas': [],
+            'retencao': False,
+            'aviso': 'O pagamento da fatura de passagens não tem retenção de IRRF, INSS ou ISS.',
             'linhas': linhas,
         })
 

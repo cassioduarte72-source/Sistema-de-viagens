@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from .sdp_models import (
     CreditLetter, DocumentSequence, QuotaConfirmation, SdpPhaseLog,
-    TaxParameter, UnitQuota,
+    UnitQuota,
 )
 
 CENT = Decimal('0.01')
@@ -181,18 +181,14 @@ def utilizar_cota(quota: UnitQuota, amount: Decimal):
     return quota
 
 
-def calcular_retencoes(liquido: Decimal) -> dict:
-    """Calcula só o IRRF. INSS e ISS não são aplicados. O líquido informado é o valor a pagar."""
-    liquido = Decimal(liquido).quantize(CENT, rounding=ROUND_HALF_UP)
-    irrf = Decimal('0')
-    for imposto in TaxParameter.objects.filter(active=True, code='IRRF'):
-        irrf += (liquido * (imposto.rate or 0) / Decimal('100')).quantize(CENT, rounding=ROUND_HALF_UP)
-    return {'gross': liquido, 'irrf': irrf, 'net': liquido}
+def calcular_retencoes(valor: Decimal) -> dict:
+    """Não há retenção na fatura de passagens. O valor a pagar é o da fatura."""
+    valor = Decimal(valor).quantize(CENT, rounding=ROUND_HALF_UP)
+    return {'gross': valor, 'irrf': Decimal('0'), 'net': valor}
 
 
 def preencher_carta(carta: CreditLetter) -> CreditLetter:
-    ret = calcular_retencoes(carta.gross_amount)
-    carta.irrf = ret.get('irrf', Decimal('0'))
+    carta.irrf = Decimal('0')
     carta.inss = Decimal('0')
     carta.iss = Decimal('0')
     carta.save(update_fields=['irrf', 'inss', 'iss', 'updated_at'])

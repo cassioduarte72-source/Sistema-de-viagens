@@ -51,7 +51,7 @@ export default function Passagens() {
       const fatura = await api.criarFatura({ agency: agencia, gross_amount: form.fatura, status: 'EDITING' });
       const credito = await api.criarCredito({ invoice: fatura.id, amount: form.fatura });
       await api.criarCarta({ credit_request: credito.id, gross_amount: form.fatura });
-      setMsg('Fatura lançada pelo valor líquido. A carta calcula só o IRRF.');
+      setMsg('Fatura lançada. O valor a pagar é o da fatura, sem retenção.');
       carregar();
     } catch (e) { setErro(firstError(e)); }
   }
@@ -65,7 +65,7 @@ export default function Passagens() {
         pix_holder_name: 'Ideias Turismo', pix_holder_document: '11222333000181',
       });
       await api.criarSolicitacaoPagamento({ payment_authorization: aut.id, amount: carta.gross_amount });
-      setMsg('Pagamento autorizado pelo valor líquido da fatura.');
+      setMsg('Pagamento autorizado pelo valor da fatura, sem retenção.');
       carregar();
     } catch (e) { setErro(firstError(e)); }
   }
@@ -94,7 +94,7 @@ export default function Passagens() {
   return (
     <>
       <h1 className="page-title">Passagens e faturas</h1>
-      <p className="page-sub">A Embrapa paga o valor líquido informado na fatura. A carta calcula o IRRF; INSS e ISS não entram.</p>
+      <p className="page-sub">O valor a pagar é o da fatura, sem retenção.</p>
       {erro && <div className="alert error">{erro}</div>}
       {msg && <div className="alert warn">{msg}</div>}
       <div className="card block">
@@ -104,25 +104,24 @@ export default function Passagens() {
           <div className="field"><label>Destino</label><input value={form.destino} onChange={(e) => setForm({ ...form, destino: e.target.value })} /></div>
           <div className="field"><label>Valor do bilhete</label><input value={form.valor} onChange={(e) => setForm({ ...form, valor: e.target.value })} /></div>
           <button className="btn" onClick={incluirRt}>Cadastrar RT</button>
-          <div className="field"><label>Valor líquido</label><input value={form.fatura} onChange={(e) => setForm({ ...form, fatura: e.target.value })} /></div>
+          <div className="field"><label>Valor da fatura</label><input value={form.fatura} onChange={(e) => setForm({ ...form, fatura: e.target.value })} /></div>
           <button className="btn ghost" onClick={incluirFatura}>Cadastrar fatura, crédito e carta</button>
         </div>
       </div>
       <div className="card block">
         <h3>Cartas de crédito</h3>
         <table className="table">
-          <thead><tr><th>Carta</th><th>Valor líquido</th><th>IRRF</th><th>A pagar</th><th></th></tr></thead>
+          <thead><tr><th>Carta</th><th>Valor da fatura</th><th>A pagar</th><th></th></tr></thead>
           <tbody>
             {dados.cartas.map((c) => (
               <tr key={c.id}>
                 <td className="mono">{c.number}</td>
                 <td className="mono">{money(c.gross_amount)}</td>
-                <td className="mono">{money(c.irrf)}</td>
                 <td className="mono">{money(c.gross_amount)}</td>
                 <td><button className="btn ghost" onClick={() => autorizar(c)}>Autorizar e solicitar pagamento</button></td>
               </tr>
             ))}
-            {dados.cartas.length === 0 && <tr><td colSpan={5}>Nenhuma carta.</td></tr>}
+            {dados.cartas.length === 0 && <tr><td colSpan={4}>Nenhuma carta.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -155,7 +154,7 @@ export default function Passagens() {
       <div className="card block">
         <h3>Faturas e solicitações de crédito</h3>
         <table className="table">
-          <thead><tr><th>Fatura</th><th>Situação</th><th>Valor líquido</th></tr></thead>
+          <thead><tr><th>Fatura</th><th>Situação</th><th>Valor</th></tr></thead>
           <tbody>
             {dados.faturas.map((f) => (
               <tr key={f.id}><td className="mono">{f.number}</td><td>{FATURA[f.status] || f.status}</td><td className="mono">{money(f.gross_amount)}</td></tr>

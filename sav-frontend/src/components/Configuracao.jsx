@@ -1,5 +1,5 @@
 /**
- * Configuração do SDP: objetivos de viagem, valores de diárias, alíquotas e SIRH.
+ * Configuração do SDP: objetivos de viagem, valores de diárias e SIRH.
  */
 import { useEffect, useState } from 'react';
 import { api, firstError } from '../api';
@@ -7,7 +7,6 @@ import { api, firstError } from '../api';
 export default function Configuracao() {
   const [diarias, setDiarias] = useState([]);
   const [objetivos, setObjetivos] = useState([]);
-  const [impostos, setImpostos] = useState([]);
   const [novo, setNovo] = useState('');
   const [sirh, setSirh] = useState(null);
   const [msg, setMsg] = useState('');
@@ -16,7 +15,6 @@ export default function Configuracao() {
   function carregar() {
     api.diariasConfig().then(setDiarias).catch((e) => setErro(firstError(e)));
     api.objetivos().then(setObjetivos).catch(() => {});
-    api.impostos().then(setImpostos).catch(() => {});
     api.sirh().then(setSirh).catch(() => {});
   }
   useEffect(carregar, []);
@@ -27,13 +25,6 @@ export default function Configuracao() {
     try {
       setDiarias(await api.salvarDiarias(body));
       setMsg('Valores de diárias atualizados.');
-    } catch (e) { setErro(firstError(e)); }
-  }
-
-  async function salvarAliquota(imposto) {
-    try {
-      await api.salvarImposto(imposto.id, { rate: imposto.rate });
-      setMsg(`Alíquota de ${imposto.name} atualizada.`);
     } catch (e) { setErro(firstError(e)); }
   }
 
@@ -49,7 +40,7 @@ export default function Configuracao() {
   return (
     <>
       <h1 className="page-title">Configuração</h1>
-      <p className="page-sub">Objetivos de viagem, tabela de diárias, alíquotas da carta de crédito e importação do SIRH.</p>
+      <p className="page-sub">Objetivos de viagem, tabela de diárias e importação do SIRH.</p>
       {erro && <div className="alert error">{erro}</div>}
       {msg && <div className="alert warn">{msg}</div>}
       <div className="card block">
@@ -73,28 +64,6 @@ export default function Configuracao() {
           </div>
         ))}
         <button className="btn" onClick={salvarDiarias}>Salvar diárias</button>
-      </div>
-      <div className="card block">
-        <h3>Alíquota do IRRF</h3>
-        <p className="hint">Na fatura de passagens e na carta de crédito a Embrapa paga o valor líquido informado. INSS e ISS não são calculados. O IRRF continua parametrizável.</p>
-        <table className="table">
-          <thead><tr><th>Imposto</th><th>Alíquota (%)</th><th></th></tr></thead>
-          <tbody>
-            {impostos.filter((imp) => imp.code === 'IRRF').map((imp) => (
-              <tr key={imp.id}>
-                <td>{imp.name}</td>
-                <td>
-                  <input style={{ width: 90 }} value={imp.rate} onChange={(e) => {
-                    setImpostos(impostos.map((item) => (
-                      item.id === imp.id ? { ...item, rate: e.target.value } : item
-                    )));
-                  }} />
-                </td>
-                <td><button className="btn ghost" onClick={() => salvarAliquota(imp)}>Salvar alíquota</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
       <div className="card block">
         <h3>SIRH</h3>
