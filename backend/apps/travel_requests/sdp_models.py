@@ -372,6 +372,99 @@ class PassportRequest(BaseModel):
         verbose_name = 'Pedido de passaporte'
 
 
+class PagamentoViagem(BaseModel):
+    """Parcela a pagar da viagem: adiantamento, diárias ou acerto. Recebe a OB."""
+
+    class Kind(models.TextChoices):
+        ADVANCE = 'ADIANTAMENTO', 'Adiantamento'
+        DAILY = 'DIARIAS', 'Diárias'
+        SETTLEMENT = 'ACERTO', 'Acerto ou reembolso'
+
+    travel_request = models.ForeignKey(
+        'travel_requests.TravelRequest', on_delete=models.CASCADE, related_name='pagamentos_ob',
+    )
+    beneficiary = models.ForeignKey(
+        'travel_requests.TravelBeneficiary', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='pagamentos_ob',
+    )
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    cpf = models.CharField(max_length=14)
+    payee_name = models.CharField(max_length=200, blank=True)
+    reference_date = models.DateField(null=True, blank=True, verbose_name='Data de referência')
+    ob_number = models.CharField(max_length=30, blank=True, verbose_name='Número da OB')
+    ob_date = models.DateField(null=True, blank=True, verbose_name='Emissão da OB')
+    reference_code = models.CharField(
+        max_length=40, unique=True, null=True, blank=True,
+        verbose_name='Código de referência',
+        help_text='Ex.: SAGU V2026-0123 ADT. A SOF cola este código na observação do documento hábil.',
+    )
+    origem = models.CharField(max_length=80)
+
+    class Meta:
+        db_table = 'travel_ob_payments'
+        constraints = [
+            models.UniqueConstraint(fields=['origem'], name='uniq_pagamento_ob_origem'),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} {self.amount} {self.cpf}'
+
+
+class ImportacaoOb(BaseModel):
+    """Log de uma carga de ordens bancárias."""
+    source = models.CharField(max_length=40, default='conob-pdf')
+    filename = models.CharField(max_length=200, blank=True)
+    imported_by = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='importacoes_ob',
+    )
+    registered_count = models.PositiveIntegerField(default=0)
+    closed_count = models.PositiveIntegerField(default=0)
+    doubt_count = models.PositiveIntegerField(default=0)
+    missing_count = models.PositiveIntegerField(default=0)
+    ignored_count = models.PositiveIntegerField(default=0)
+    conference_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = 'ob_imports'
+        ordering = ['-created_at']
+
+
+class LinhaImportacaoOb(BaseModel):
+    """Uma OB lida na importação e o que o sistema fez com ela."""
+
+    class Status(models.TextChoices):
+        REGISTERED = 'REGISTRADA', 'Registrada'
+        DOUBT = 'DUVIDA', 'Em dúvida'
+        MISSING = 'NAO_ENCONTRADA', 'Não encontrada'
+        IGNORED = 'IGNORADA', 'Fora do recorte'
+        DUPLICATE = 'DUPLICADA', 'Já registrada'
+        REVIEW = 'CONFERENCIA', 'Aguardando conferência'
+        CANCELLED = 'CANCELADA', 'Cancelada'
+
+    importacao = models.ForeignKey(ImportacaoOb, on_delete=models.CASCADE, related_name='linhas')
+    ob_number = models.CharField(max_length=30, blank=True)
+    issued_on = models.DateField(null=True, blank=True)
+    document = models.CharField(max_length=20, blank=True)
+    payee_name = models.CharField(max_length=200, blank=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    payment = models.ForeignKey(
+        PagamentoViagem, null=True, blank=True, on_delete=models.SET_NULL, related_name='linhas',
+    )
+    candidates = models.JSONField(default=list, blank=True)
+    permite_encerrar = models.BooleanField(
+        default=True,
+        help_text='Casamento por nome com mais de um candidato não encerra a viagem.',
+    )
+
+    class Meta:
+        db_table = 'ob_import_lines'
+        ordering = ['created_at']
+
+
 class SavedReport(BaseModel):
     """Gerador de relatórios: definição salva por contexto (SV, AV, RT, PCV, Fatura, Solicitação de crédito)."""
     name = models.CharField(max_length=160)

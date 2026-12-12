@@ -24,6 +24,9 @@ from apps.travel_requests.views import (
     SponsorViewSet, ResourceLineViewSet, FlightTicketViewSet, AdvanceViewSet,
 )
 from apps.travel_requests.relatorios import RelatorioViewSet
+from apps.travel_requests.ordens_views import (
+    ordens_fonte, ordens_importacoes, ordens_importar, ordens_pagamentos, ordens_vincular,
+)
 from apps.travel_requests.integracao_views import (
     avaliar_alcada, imprimir, sagu_conciliar, sagu_saldo, sagu_status, sei_gerar, sei_status,
     sirh_importar, sirh_status,
@@ -88,6 +91,11 @@ urlpatterns = [
     path('api/v1/integracoes/alcada/', avaliar_alcada, name='alcada'),
     path('api/v1/integracoes/sirh/', sirh_status, name='sirh-status'),
     path('api/v1/integracoes/sirh/importar/', sirh_importar, name='sirh-importar'),
+    path('api/v1/ordens-bancarias/fonte/', ordens_fonte, name='ordens-fonte'),
+    path('api/v1/ordens-bancarias/pagamentos/', ordens_pagamentos, name='ordens-pagamentos'),
+    path('api/v1/ordens-bancarias/importacoes/', ordens_importacoes, name='ordens-importacoes'),
+    path('api/v1/ordens-bancarias/importar/', ordens_importar, name='ordens-importar'),
+    path('api/v1/ordens-bancarias/linhas/<uuid:linha_id>/vincular/', ordens_vincular, name='ordens-vincular'),
     path('api/v1/favorecidos/', favorecidos_search, name='favorecidos-search'),
     path('api/v1/atividades-pesquisa/', research_activities_search, name='atividades-pesquisa'),
     path('api/v1/', include(router.urls)),
