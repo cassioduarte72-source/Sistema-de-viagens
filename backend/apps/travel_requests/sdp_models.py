@@ -440,6 +440,7 @@ class LinhaImportacaoOb(BaseModel):
         IGNORED = 'IGNORADA', 'Fora do recorte'
         DUPLICATE = 'DUPLICADA', 'Já registrada'
         REVIEW = 'CONFERENCIA', 'Aguardando conferência'
+        CANCELLED = 'CANCELADA', 'Cancelada'
 
     importacao = models.ForeignKey(ImportacaoOb, on_delete=models.CASCADE, related_name='linhas')
     ob_number = models.CharField(max_length=30, blank=True)

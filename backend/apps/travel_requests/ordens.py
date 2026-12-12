@@ -53,9 +53,11 @@ class PlanilhaTesouro(FonteOrdensBancarias):
 
     nome = 'planilha'
     criterio = 'cpf'
+    documentos = None
+    data_minima = None
 
     def listar(self, conteudo: bytes = b'', nome_arquivo: str = '') -> list[OrdemExtraida]:
-        return extrair_planilha(conteudo, nome_arquivo)
+        return extrair_planilha(conteudo, nome_arquivo, self.documentos, self.data_minima)
 
 
 class ConobPdf(FonteOrdensBancarias):
@@ -97,15 +99,25 @@ def fonte_pelo_arquivo(nome_arquivo: str) -> str:
     return 'planilha'
 
 
-def _valor(token: str) -> Decimal:
-    token = (token or '').strip().replace('R$', '').strip()
+def _valor(token) -> Decimal:
+    if isinstance(token, Decimal):
+        return token.quantize(CENT, ROUND_HALF_UP)
+    if isinstance(token, float):
+        return Decimal(f'{token:.2f}').quantize(CENT, ROUND_HALF_UP)
+    if isinstance(token, int):
+        return Decimal(token).quantize(CENT, ROUND_HALF_UP)
+    token = str(token or '').strip().replace('R$', '').replace(' ', '')
     if ',' in token:
         token = token.replace('.', '').replace(',', '.')
     return Decimal(token).quantize(CENT, ROUND_HALF_UP)
 
 
-def _data_planilha(token: str) -> date | None:
-    token = (token or '').strip()
+def _data_planilha(token) -> date | None:
+    if isinstance(token, datetime):
+        return token.date()
+    if isinstance(token, date):
+        return token
+    token = str(token or '').strip()
     if not token:
         return None
     for formato in ('%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y'):
@@ -216,24 +228,195 @@ def _cabecalho(nome: str) -> str:
     return melhor[0]
 
 
+def data_minima() -> date:
+    from core.models import SystemConfig
+    bruto = SystemConfig.get_value('OB_DATA_MINIMA', '') or ''
+    if bruto:
+        try:
+            return date.fromisoformat(bruto)
+        except ValueError:
+            pass
+    return date(date.today().year, 1, 1)
+
+
+def normalizar_documento(valor) -> str:
+    """CPF com 11, CNPJ com 14. Códigos de 6 ou 9 dígitos ficam como estão. O resto completa zeros."""
+    if isinstance(valor, float):
+        valor = str(int(valor)) if valor.is_integer() else str(valor)
+    digitos = somente_digitos(str(valor or ''))
+    if not digitos or len(digitos) in (6, 9, 11, 14):
+        return digitos
+    if len(digitos) < 11:
+        return digitos.zfill(11)
+    if len(digitos) < 14:
+        return digitos.zfill(14)
+    return digitos
+
+
+def numero_curto(bruto) -> str:
+    texto = re.sub(r'\s+', '', str(bruto or '')).upper()
+    achado = re.search(r'(20\d{2})OB(\d{6})', texto)
+    if achado:
+        return f'{achado.group(1)}OB{achado.group(2)}'
+    if re.fullmatch(r'\d{6}', texto):
+        return f'{date.today().year}OB{texto}'
+    return texto
+
+
+def extrair_codigo(observacao: str) -> str:
+    achado = CODIGO_RE.search(observacao or '')
+    if not achado:
+        return ''
+    return re.sub(r'\s+', ' ', achado.group(0)).upper()
+
+
+def extrair_cancelamento(observacao: str) -> str:
+    achado = re.search(r'CANCELAMENTO\s+DA\s+(20\d{2}OB\d{4,8})', observacao or '', re.I)
+    return achado.group(1).upper() if achado else ''
+
+
+def extrair_pcvs(observacao: str) -> list[tuple[int, int]]:
+    """PCV-0573/2026 e também PCV-0890 E 1008/2026."""
+    achados = []
+    for item in re.finditer(
+        r'\bPCV\s*[-:]?\s*(\d{3,6})(?:\s+E\s+(\d{3,6}))?\s*/\s*(20\d{2})',
+        observacao or '', re.I,
+    ):
+        ano = int(item.group(3))
+        achados.append((int(item.group(1)), ano))
+        if item.group(2):
+            achados.append((int(item.group(2)), ano))
+    return achados
+
+
+def extrair_avs(observacao: str) -> list[tuple[int, int]]:
+    return [
+        (int(item.group(1)), int(item.group(2)))
+        for item in re.finditer(r'\bAV\s*[-:]?\s*(\d{3,6})\s*/\s*(20\d{2})', observacao or '', re.I)
+    ]
+
+
+def extrair_sei(observacao: str) -> list[str]:
+    texto = observacao or ''
+    cheios = re.findall(r'\d{5}\.\d{6}/\d{4}-\d{2}', texto)
+    if cheios:
+        return cheios
+    return re.findall(r'\d{5}\.\d{6}(?:/\d{1,4})?', texto)
+
+
 def _linhas_planilha(conteudo: bytes, nome_arquivo: str) -> list[dict]:
     nome = (nome_arquivo or '').lower()
     if nome.endswith('.xlsx'):
         from openpyxl import load_workbook
-        livro = load_workbook(io.BytesIO(conteudo), data_only=True)
+        livro = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
         aba = livro.active
-        bruto = list(aba.iter_rows(values_only=True))
-        if not bruto:
+        bruto = aba.iter_rows(values_only=True)
+        primeira = next(bruto, None)
+        if not primeira:
+            livro.close()
             return []
-        cabecalhos = [str(c or '') for c in bruto[0]]
-        return [dict(zip(cabecalhos, linha)) for linha in bruto[1:]]
+        if any('Favorecido Doc' in str(c or '') for c in primeira):
+            livro.close()
+            return []
+        cabecalhos = [str(c or '') for c in primeira]
+        linhas = [dict(zip(cabecalhos, linha)) for linha in bruto]
+        livro.close()
+        return linhas
     texto = conteudo.decode('utf-8-sig')
     amostra = texto.splitlines()[0] if texto.splitlines() else ''
+    if 'Favorecido Doc' in texto[:2000]:
+        return []
     leitor = csv.DictReader(io.StringIO(texto), delimiter=';' if ';' in amostra else ',')
     return list(leitor)
 
 
-def extrair_planilha(conteudo: bytes, nome_arquivo: str = '') -> list[OrdemExtraida]:
+def _mapear_tesouro(cabecalho) -> dict:
+    indices = {}
+    for i, celula in enumerate(cabecalho):
+        texto = normalizar_nome(str(celula or ''))
+        if 'FAVORECIDO DOC' in texto:
+            indices['documento'] = i
+            indices['nome'] = i + 1
+        elif 'EMISSAO' in texto and 'MES' in texto:
+            indices['mes'] = i
+        elif 'EMISSAO' in texto and 'DIA' in texto:
+            indices['dia'] = i
+        elif texto == 'DOCUMENTO':
+            indices['numero'] = i
+        elif 'OBSERVACAO' in texto:
+            indices['observacao'] = i
+        elif 'VALOR' in texto:
+            indices['valor'] = i
+    return indices
+
+
+def _celula(linha, indice):
+    if indice is None or indice >= len(linha):
+        return ''
+    valor = linha[indice]
+    return '' if valor is None else valor
+
+
+def _iter_tesouro(conteudo: bytes, documentos: set | None, minima: date):
+    from openpyxl import load_workbook
+    livro = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
+    aba = livro.active
+    indices = None
+    for linha in aba.iter_rows(values_only=True):
+        if indices is None:
+            if any('Favorecido Doc' in str(c or '') for c in linha):
+                indices = _mapear_tesouro(linha)
+            continue
+        bruto_num = _celula(linha, indices.get('numero'))
+        if not bruto_num or 'OB' not in str(bruto_num).upper():
+            continue
+        observacao = str(_celula(linha, indices.get('observacao')) or '')
+        dia = _data_planilha(_celula(linha, indices.get('dia')))
+        if dia and dia < minima and not extrair_cancelamento(observacao):
+            continue
+        documento = normalizar_documento(_celula(linha, indices.get('documento')))
+        interessante = (
+            documentos is None
+            or documento in documentos
+            or extrair_codigo(observacao)
+            or extrair_pcvs(observacao)
+            or extrair_sei(observacao)
+            or extrair_cancelamento(observacao)
+        )
+        if not interessante:
+            continue
+        try:
+            valor = _valor(_celula(linha, indices.get('valor')))
+        except Exception:
+            continue
+        yield OrdemExtraida(
+            numero=numero_curto(bruto_num),
+            data_emissao=dia,
+            documento=documento,
+            nome=str(_celula(linha, indices.get('nome')) or '')[:200],
+            valor=valor,
+            observacao=observacao[:500],
+        )
+    livro.close()
+
+
+def extrair_planilha(conteudo: bytes, nome_arquivo: str = '', documentos: set | None = None, minima: date | None = None) -> list[OrdemExtraida]:
+    nome = (nome_arquivo or '').lower()
+    if nome.endswith('.xlsx'):
+        amostra = conteudo
+        from openpyxl import load_workbook
+        livro = load_workbook(io.BytesIO(amostra), read_only=True, data_only=True)
+        aba = livro.active
+        tesouro = False
+        for i, linha in enumerate(aba.iter_rows(values_only=True)):
+            if any('Favorecido Doc' in str(c or '') for c in linha):
+                tesouro = True
+                break
+            if i > 20:
+                break
+        livro.close()
+        if tesouro:
+            return list(_iter_tesouro(conteudo, documentos, minima or data_minima()))
     ordens = []
     for linha in _linhas_planilha(conteudo, nome_arquivo):
         campos = {}
@@ -243,23 +426,20 @@ def extrair_planilha(conteudo: bytes, nome_arquivo: str = '') -> list[OrdemExtra
                 campos[campo] = '' if valor is None else str(valor).strip()
         if not campos.get('numero') or not campos.get('valor'):
             continue
-        numero = campos['numero'].upper().replace(' ', '')
-        if re.fullmatch(r'\d{6}', numero):
-            numero = f'{date.today().year}OB{numero}'
-        elif not re.fullmatch(r'20\d{2}OB\d{4,8}', numero):
-            numero = re.sub(r'[^0-9A-Z]', '', numero)
-        documento = somente_digitos(campos.get('documento', ''))
         try:
             valor = _valor(campos['valor'])
         except Exception:
             continue
+        dia = _data_planilha(campos.get('data', ''))
+        if dia and dia < (minima or data_minima()):
+            continue
         ordens.append(OrdemExtraida(
-            numero=numero,
-            data_emissao=_data_planilha(campos.get('data', '')),
-            documento=documento,
+            numero=numero_curto(campos['numero']),
+            data_emissao=dia,
+            documento=normalizar_documento(campos.get('documento', '')),
             nome=campos.get('nome', '')[:200],
             valor=valor,
-            observacao=campos.get('observacao', '')[:255],
+            observacao=campos.get('observacao', '')[:500],
         ))
     return ordens
 
@@ -302,13 +482,6 @@ def texto_para_siafi(pagamento) -> str:
         f'{pagamento.reference_code} — {pagamento.get_kind_display()} '
         f'de {pagamento.payee_name}, viagem {pagamento.travel_request.request_number}.'
     )
-
-
-def extrair_codigo(observacao: str) -> str:
-    achado = CODIGO_RE.search(observacao or '')
-    if not achado:
-        return ''
-    return re.sub(r'\s+', ' ', achado.group(0)).upper()
 
 
 def _gravar_codigo(pagamento, ordem: int):
@@ -445,6 +618,202 @@ def _encerrar_se_completo(viagem, profile):
     return True
 
 
+def _textos_viagem(viagem) -> str:
+    partes = [viagem.sdp_number or '', viagem.sei_process or '']
+    relatorio = getattr(viagem, 'accountability_report', None)
+    if relatorio is not None:
+        partes.extend([relatorio.sdp_number or '', relatorio.report_number or ''])
+    autorizacao = getattr(viagem, 'sdp_authorization', None)
+    if autorizacao is not None:
+        partes.append(autorizacao.number or '')
+    return ' '.join(partes)
+
+
+def _viagem_tem_numero(viagem, numero: int, ano: int, prefixo: str) -> bool:
+    return re.search(
+        rf'\b{prefixo}\s*[-:]?\s*0*{numero}\s*/\s*{ano}\b',
+        _textos_viagem(viagem), re.I,
+    ) is not None
+
+
+def _viagem_tem_sei(viagem, sei: str) -> bool:
+    processo = viagem.sei_process or ''
+    if not processo or not sei:
+        return False
+    return processo == sei or processo.startswith(sei)
+
+
+def _escolher_por_valor(pagamentos, valor, data_ob):
+    """Devolve (parcelas, em_duvida). A soma vale quando nenhuma parcela sozinha fecha o valor."""
+    if not pagamentos or valor is None:
+        return [], False
+    soma = sum((p.amount for p in pagamentos), Decimal('0'))
+    iguais = [p for p in pagamentos if p.amount == valor]
+    if not iguais and soma == valor:
+        return pagamentos, False
+    if len(pagamentos) > 1 and soma == valor and not iguais:
+        return pagamentos, False
+    if not iguais:
+        return [], False
+    if len(iguais) == 1:
+        return iguais, False
+    escolhido, duvidas = _escolher(iguais, data_ob)
+    if escolhido is not None:
+        return [escolhido], False
+    return duvidas, True
+
+
+def _pagamentos_do_cpf(documento):
+    from apps.travel_requests.sdp_models import PagamentoViagem
+    return list(
+        PagamentoViagem.objects.filter(
+            ob_number='', cpf=documento, travel_request__in=_abertas(),
+        ).select_related('travel_request', 'travel_request__accountability_report', 'travel_request__sdp_authorization')
+    )
+
+
+def _cancelar_ob(numero: str, profile) -> set:
+    """Tira a OB das parcelas, reabre a viagem se ela tinha sido encerrada e devolve os ids reabertos."""
+    from apps.travel_requests.models import StatusChange
+    from apps.travel_requests.sdp_models import LinhaImportacaoOb, PagamentoViagem
+    parcelas = list(
+        PagamentoViagem.objects.filter(ob_number=numero).select_related('travel_request')
+    )
+    viagens = {}
+    for parcela in parcelas:
+        parcela.ob_number = ''
+        parcela.ob_date = None
+        parcela.save(update_fields=['ob_number', 'ob_date', 'updated_at'])
+        viagens[parcela.travel_request_id] = parcela.travel_request
+    reabertas = set()
+    for viagem in viagens.values():
+        if viagem.sdp_phase != 'CLOSED' and viagem.status != viagem.StatusChoices.COMPLETED:
+            StatusChange.objects.create(
+                travel_request=viagem, from_status=viagem.status, to_status=viagem.status,
+                observation=f'OB {numero} cancelada no SIAFI. A pendência deste pagamento foi reaberta.',
+                changed_by=profile,
+            )
+            continue
+        anterior = viagem.status
+        viagem.status = viagem.StatusChoices.APPROVED
+        viagem.sdp_phase = 'APPROVED'
+        viagem.payment_order = ''
+        viagem.save(update_fields=['status', 'sdp_phase', 'payment_order', 'updated_at'])
+        StatusChange.objects.create(
+            travel_request=viagem, from_status=anterior, to_status=viagem.StatusChoices.APPROVED,
+            observation=f'OB {numero} cancelada no SIAFI. Viagem reaberta.',
+            changed_by=profile,
+        )
+        reabertas.add(viagem.id)
+    for linha in LinhaImportacaoOb.objects.filter(
+        ob_number=numero, status=LinhaImportacaoOb.Status.REGISTERED,
+    ).select_related('importacao'):
+        linha.status = LinhaImportacaoOb.Status.CANCELLED
+        linha.save(update_fields=['status', 'updated_at'])
+        carga = linha.importacao
+        if carga.registered_count:
+            carga.registered_count = max(0, carga.registered_count - 1)
+            carga.closed_count = max(0, carga.closed_count - len(reabertas))
+            carga.save(update_fields=['registered_count', 'closed_count', 'updated_at'])
+    return reabertas
+
+
+def _casar_planilha(carga, ordem, profile, encerradas) -> bool:
+    """Ordem: código SAGU, PCV/AV + CPF, SEI + CPF, CPF + valor + data."""
+    from apps.travel_requests.sdp_models import LinhaImportacaoOb, PagamentoViagem
+    observacao = ordem.observacao or ''
+    codigo = extrair_codigo(observacao)
+    if codigo:
+        pag = PagamentoViagem.objects.filter(reference_code=codigo).select_related('travel_request').first()
+        if pag and not pag.ob_number:
+            _registrar_e_linha(carga, ordem, pag, profile, encerradas, True)
+        elif pag:
+            LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.DUPLICATE, **_base(carga, ordem))
+        else:
+            LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.MISSING, **_base(carga, ordem))
+        return True
+    pcvs = extrair_pcvs(observacao)
+    avs = extrair_avs(observacao)
+    seis = extrair_sei(observacao)
+    if (pcvs or avs or seis) and ordem.documento and ordem.valor is not None:
+        candidatos = _pagamentos_do_cpf(ordem.documento)
+        if pcvs or avs:
+            escolhidos = [
+                p for p in candidatos
+                if any(_viagem_tem_numero(p.travel_request, n, ano, 'PCV') for n, ano in pcvs)
+                or any(_viagem_tem_numero(p.travel_request, n, ano, 'AV') for n, ano in avs)
+            ]
+            grupo, em_duvida = _escolher_por_valor(escolhidos, ordem.valor, ordem.data_emissao)
+            if em_duvida:
+                LinhaImportacaoOb.objects.create(
+                    status=LinhaImportacaoOb.Status.DOUBT,
+                    candidates=[_rotulo(p) for p in grupo], **_base(carga, ordem),
+                )
+                return True
+            if grupo:
+                _registrar_varios(carga, ordem, grupo, profile, encerradas)
+                return True
+        if seis:
+            escolhidos = [p for p in candidatos if any(_viagem_tem_sei(p.travel_request, sei) for sei in seis)]
+            grupo, em_duvida = _escolher_por_valor(escolhidos, ordem.valor, ordem.data_emissao)
+            if em_duvida:
+                LinhaImportacaoOb.objects.create(
+                    status=LinhaImportacaoOb.Status.DOUBT,
+                    candidates=[_rotulo(p) for p in grupo], **_base(carga, ordem),
+                )
+                return True
+            if grupo:
+                _registrar_varios(carga, ordem, grupo, profile, encerradas)
+                return True
+    if not ordem.documento or ordem.valor is None:
+        LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.MISSING, **_base(carga, ordem))
+        return True
+    livres = list(
+        PagamentoViagem.objects.filter(
+            ob_number='', cpf=ordem.documento, amount=ordem.valor, travel_request__in=_abertas(),
+        ).select_related('travel_request')
+    )
+    if not livres:
+        status = (
+            LinhaImportacaoOb.Status.IGNORED
+            if not PagamentoViagem.objects.filter(
+                cpf=ordem.documento, ob_number='', travel_request__in=_abertas(),
+            ).exists()
+            else LinhaImportacaoOb.Status.MISSING
+        )
+        LinhaImportacaoOb.objects.create(status=status, **_base(carga, ordem))
+        return True
+    escolhido, duvidas = _escolher(livres, ordem.data_emissao)
+    if escolhido is None:
+        LinhaImportacaoOb.objects.create(
+            status=LinhaImportacaoOb.Status.DOUBT,
+            candidates=[_rotulo(p) for p in duvidas], **_base(carga, ordem),
+        )
+        return True
+    _registrar_e_linha(carga, ordem, escolhido, profile, encerradas, True)
+    return True
+
+
+def _base(carga, ordem):
+    return dict(
+        importacao=carga, ob_number=ordem.numero, issued_on=ordem.data_emissao,
+        document=ordem.documento, payee_name=ordem.nome, amount=ordem.valor,
+        note=(ordem.observacao or '')[:255],
+    )
+
+
+def _registrar_varios(carga, ordem, pagamentos, profile, encerradas):
+    for pagamento in pagamentos:
+        _registrar(pagamento, ordem)
+        if _encerrar_se_completo(pagamento.travel_request, profile):
+            encerradas.add(pagamento.travel_request_id)
+    from apps.travel_requests.sdp_models import LinhaImportacaoOb
+    LinhaImportacaoOb.objects.create(
+        status=LinhaImportacaoOb.Status.REGISTERED, payment=pagamentos[0],
+        permite_encerrar=True, **_base(carga, ordem),
+    )
+
+
 def _registrar(pagamento, ordem):
     pagamento.ob_number = ordem.numero
     pagamento.ob_date = ordem.data_emissao
@@ -459,7 +828,7 @@ def _registrar_e_linha(carga, ordem, pagamento, profile, encerradas, permite_enc
     LinhaImportacaoOb.objects.create(
         importacao=carga, ob_number=ordem.numero, issued_on=ordem.data_emissao,
         document=ordem.documento, payee_name=ordem.nome or pagamento.payee_name,
-        amount=ordem.valor, note=ordem.observacao,
+        amount=ordem.valor, note=(ordem.observacao or '')[:255],
         status=LinhaImportacaoOb.Status.REGISTERED, payment=pagamento,
         permite_encerrar=permite_encerrar,
     )
@@ -470,6 +839,12 @@ def importar_ordens(conteudo: bytes, nome_arquivo: str, profile, fonte: str | No
     sincronizar_pagamentos()
     fonte = fonte or fonte_pelo_arquivo(nome_arquivo)
     adaptador = fonte_ordens(fonte)
+    if isinstance(adaptador, PlanilhaTesouro):
+        adaptador.documentos = set(
+            PagamentoViagem.objects.filter(ob_number='', travel_request__in=_abertas())
+            .values_list('cpf', flat=True)
+        )
+        adaptador.data_minima = data_minima()
     ordens = adaptador.listar(conteudo, nome_arquivo)
     carga = ImportacaoOb.objects.create(
         source=adaptador.nome, filename=nome_arquivo or '', imported_by=profile,
@@ -479,54 +854,23 @@ def importar_ordens(conteudo: bytes, nome_arquivo: str, profile, fonte: str | No
     def base(ordem):
         return dict(
             importacao=carga, ob_number=ordem.numero, issued_on=ordem.data_emissao,
-            document=ordem.documento, payee_name=ordem.nome, amount=ordem.valor,
-            note=ordem.observacao,
+        document=ordem.documento, payee_name=ordem.nome, amount=ordem.valor,
+        note=(ordem.observacao or '')[:255],
         )
 
     for ordem in ordens:
         if PagamentoViagem.objects.filter(ob_number=ordem.numero).exists():
             LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.DUPLICATE, **base(ordem))
             continue
-        if ordem.cancelada:
+        citada = extrair_cancelamento(ordem.observacao)
+        if ordem.cancelada or citada:
+            if citada:
+                encerradas.difference_update(_cancelar_ob(citada, profile))
             LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.IGNORED, **base(ordem))
             continue
         if adaptador.criterio == 'cpf':
-            codigo = extrair_codigo(ordem.observacao)
-            if codigo:
-                pag = PagamentoViagem.objects.filter(reference_code=codigo).select_related('travel_request').first()
-                if pag and not pag.ob_number:
-                    _registrar_e_linha(carga, ordem, pag, profile, encerradas, True)
-                elif pag:
-                    LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.DUPLICATE, **base(ordem))
-                else:
-                    LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.MISSING, **base(ordem))
+            if _casar_planilha(carga, ordem, profile, encerradas):
                 continue
-            if not ordem.documento or not ordem.valor:
-                LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.MISSING, **base(ordem))
-                continue
-            livres = list(
-                PagamentoViagem.objects.filter(
-                    ob_number='', cpf=ordem.documento, amount=ordem.valor,
-                    travel_request__in=_abertas(),
-                ).select_related('travel_request')
-            )
-            if not livres:
-                status = (
-                    LinhaImportacaoOb.Status.IGNORED
-                    if not PagamentoViagem.objects.filter(cpf=ordem.documento, ob_number='', travel_request__in=_abertas()).exists()
-                    else LinhaImportacaoOb.Status.MISSING
-                )
-                LinhaImportacaoOb.objects.create(status=status, **base(ordem))
-                continue
-            escolhido, duvidas = _escolher(livres, ordem.data_emissao)
-            if escolhido is None:
-                LinhaImportacaoOb.objects.create(
-                    status=LinhaImportacaoOb.Status.DOUBT,
-                    candidates=[_rotulo(p) for p in duvidas], **base(ordem),
-                )
-                continue
-            _registrar_e_linha(carga, ordem, escolhido, profile, encerradas, True)
-            continue
         if not ordem.valor or not ordem.nome:
             LinhaImportacaoOb.objects.create(status=LinhaImportacaoOb.Status.MISSING, **base(ordem))
             continue

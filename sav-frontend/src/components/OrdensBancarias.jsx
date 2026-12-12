@@ -12,6 +12,7 @@ const SITUACAO = {
   IGNORADA: 'Fora do recorte',
   DUPLICADA: 'Já registrada',
   CONFERENCIA: 'Aguardando conferência',
+  CANCELADA: 'Cancelada',
 };
 
 export default function OrdensBancarias() {
