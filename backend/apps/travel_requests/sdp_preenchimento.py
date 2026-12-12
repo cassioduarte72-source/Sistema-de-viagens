@@ -361,9 +361,23 @@ def _roteiro(travel) -> str:
     return origem or destino
 
 
-def montar_payload_nova_sv(travel: TravelRequest) -> dict:
+def id_linha_viagem(travel: TravelRequest) -> str:
+    return f'viagem:{travel.id}'
+
+
+def id_linha_viajante(favorecido) -> str:
+    return f'viajante:{favorecido.id}'
+
+
+def montar_payload_nova_sv(travel: TravelRequest, favorecido=None) -> dict:
     """JSON dos campos da tela Nova SV. Datas em AAAA-MM-DD; o favorito mostra DD/MM/AAAA."""
-    favorecidos = list(travel.beneficiaries.order_by('created_at'))
+    todos = list(travel.beneficiaries.order_by('created_at'))
+    if favorecido is not None:
+        favorecidos = [favorecido]
+        id_linha = id_linha_viajante(favorecido)
+    else:
+        favorecidos = todos
+        id_linha = id_linha_viajante(todos[0]) if len(todos) == 1 else id_linha_viagem(travel)
     principal = favorecidos[0] if favorecidos else None
     cadastrado = travel.travel_objective.name if travel.travel_objective_id else ''
     objetivo, aviso = mapear_objetivo(travel.objective or '', cadastrado)
@@ -378,6 +392,7 @@ def montar_payload_nova_sv(travel: TravelRequest) -> dict:
     return {
         'versao': 'v1',
         'viagem_id': str(travel.id),
+        'id_linha': id_linha,
         'numero_sav': travel.request_number or '',
         'campos': {
             'tipo_viagem': 'Internacional' if internacional else 'Nacional',

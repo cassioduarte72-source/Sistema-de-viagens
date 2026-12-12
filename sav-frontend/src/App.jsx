@@ -28,6 +28,7 @@ import Impressao from './components/Impressao';
 import Notificacoes from './components/Notificacoes';
 import Envios from './components/Envios';
 import PreenchimentoSdp from './components/PreenchimentoSdp';
+import FilaEnviarSdp from './components/FilaEnviarSdp';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -70,6 +71,10 @@ export default function App() {
           {(user.profile_role === 'SIL' || user.profile_role === 'ADMIN') && (
             <button className={`navlink ${view.name === 'slt' ? 'active' : ''}`}
               onClick={() => setView({ name: 'slt' })}>Caixa do SLT</button>
+          )}
+          {(user.profile_role === 'SIL' || user.profile_role === 'ADMIN') && (
+            <button className={`navlink ${view.name === 'fila-sdp' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'fila-sdp' })}>Enviar ao SDP</button>
           )}
           {(user.profile_role === 'FINANCE' || user.profile_role === 'ADMIN') && (
             <button className={`navlink ${view.name === 'sof' ? 'active' : ''}`}
@@ -192,6 +197,7 @@ export default function App() {
         {view.name === 'sdp-preencher' && (
           <PreenchimentoSdp onBack={() => setView({ name: 'mine' })} />
         )}
+        {view.name === 'fila-sdp' && <FilaEnviarSdp />}
         {view.name === 'notificacoes' && (
           <Notificacoes onEnvios={() => setView({ name: 'envios' })} />
         )}

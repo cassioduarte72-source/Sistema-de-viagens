@@ -32,6 +32,10 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
   const [empenhoMsg, setEmpenhoMsg] = useState('');
   const [pagamentos, setPagamentos] = useState([]);
   const [copiadoCodigo, setCopiadoCodigo] = useState('');
+  const [modo, setModo] = useState(null);
+  const [resultado, setResultado] = useState('APROVADA');
+  const [numeroAv, setNumeroAv] = useState('');
+  const [numeroRt, setNumeroRt] = useState('');
 
   useEffect(() => {
     api.trip(tripId).then(setTrip).catch((e) => setError(firstError(e)));
@@ -40,6 +44,7 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
       api.pagamentosOb(tripId).then(setPagamentos).catch(() => {});
     }
     api.statusHistory(tripId).then(setHistory).catch(() => {});
+    api.modoAprovacao().then(setModo).catch(() => {});
   }, [tripId]);
 
   // Sincroniza os campos SEI / empenho com o que está salvo na viagem
@@ -113,6 +118,8 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
   const isSLT = user?.profile_role === 'SIL' || user?.profile_role === 'ADMIN';
   const isSOF = user?.profile_role === 'FINANCE' || user?.profile_role === 'ADMIN';
   const isOwner = user?.id === trip?.requester?.id;
+  const aprovacaoNoSdp = modo == null || modo.aprovacao_no_sdp;
+  const podeCopiar = isSLT || (modo?.solicitante_copia_sdp && isOwner);
 
   if (error) return <div className="alert error">{error}</div>;
   if (!trip) return <div className="card empty">Carregando…</div>;
@@ -129,12 +136,16 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           {isOwner && trip.status === 'DRAFT' && (
-            <button className="btn" onClick={encaminhar}>Encaminhar ao SLT</button>
+            <button className="btn" onClick={encaminhar}>
+              {aprovacaoNoSdp ? 'Enviar solicitação' : 'Encaminhar ao SLT'}
+            </button>
           )}
           <button className="btn ghost" onClick={() => setShowAV(true)}>Autorização de Viagem (AV)</button>
-          <button className="btn ghost" id="copiar-sdp" onClick={copySdp}>
-            {copied ? 'Copiado ✓' : 'Copiar para o SDP'}
-          </button>
+          {podeCopiar && (
+            <button className="btn ghost" id="copiar-sdp" onClick={copySdp}>
+              {copied ? 'Copiado ✓' : 'Copiar para o SDP'}
+            </button>
+          )}
           <button className="btn quiet" type="button" onClick={onPreenchimento}>Como preencher no SDP</button>
           {isSLT && trip.status === 'SUBMITTED' && (
             <button className="btn" onClick={concluirSdp}>Marcar como lançada no SDP</button>
@@ -190,6 +201,39 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
           }}>Pedir passaporte</button>
         </div>
       </div>
+
+      {aprovacaoNoSdp && isOwner && trip.status === 'DRAFT' && (
+        <div className="alert warn">A aprovação desta viagem é no SDP. Ao enviar, ela vai para a fila da logística.</div>
+      )}
+      {trip.status === 'AWAITING_SDP' && (isSLT || isSOF) && (
+        <div className="card block">
+          <h3>Resultado no SDP</h3>
+          <p className="hint">A logística ou o financeiro registra o que o SDP decidiu. Com a aprovação, o SAGU segue com frota, pagamentos, prestação de contas e ordens bancárias.</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+            <div className="field"><label>Resultado</label>
+              <select value={resultado} onChange={(e) => setResultado(e.target.value)}>
+                <option value="APROVADA">Aprovada</option>
+                <option value="NAO_APROVADA">Não aprovada</option>
+                <option value="CANCELADA">Cancelada</option>
+                <option value="DEVOLVIDA">Devolvida para reedição</option>
+              </select>
+            </div>
+            <div className="field"><label>Número da AV</label>
+              <input className="mono" value={numeroAv} onChange={(e) => setNumeroAv(e.target.value)} placeholder="CNPMF-000010/2026" />
+            </div>
+            <div className="field"><label>Número da RT</label>
+              <input className="mono" value={numeroRt} onChange={(e) => setNumeroRt(e.target.value)} placeholder="CNPMF-000011/2026" />
+            </div>
+            <button className="btn" type="button" onClick={async () => {
+              setError('');
+              try {
+                await api.resultadoSdp(tripId, { resultado, numero_av: numeroAv, numero_rt: numeroRt });
+                setTrip(await api.trip(tripId));
+              } catch (e) { setError(firstError(e)); }
+            }}>Registrar resultado</button>
+          </div>
+        </div>
+      )}
 
       {(pacote || textoManual) && (
         <div className="alert warn" role="status">

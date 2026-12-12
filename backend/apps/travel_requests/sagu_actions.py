@@ -32,6 +32,7 @@ SAGU_STATUS_LABELS = {
     'CANCELLED': 'Cancelada',
     'CANCELLED_REQUESTER': 'Cancelada pelo solicitante',
     'COMPLETED': 'Finalizada',
+    'AWAITING_SDP': 'Enviada ao SDP – aguardando aprovação no SDP',
 }
 
 
@@ -379,9 +380,22 @@ class TravelRequestSaguActionsMixin:
     @action(detail=True, methods=['get'], url_path='sdp-nova-sv')
     def sdp_nova_sv(self, request, pk=None):
         """Payload da tela Nova SV, pronto para o favorito colar no SDP legado."""
+        from .fila_sdp import PAPEL_LOGISTICA, aprovacao_no_sdp, solicitante_pode_copiar
         from .sdp_preenchimento import montar_payload_nova_sv, texto_area_transferencia, PREFIXO
+        papel = request.user.profile.profile_role
+        if aprovacao_no_sdp() and not solicitante_pode_copiar() and papel not in PAPEL_LOGISTICA:
+            return Response(
+                {'detail': 'Quem envia ao SDP é a logística.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         travel = self.get_object()
-        payload = montar_payload_nova_sv(travel)
+        favorecido = None
+        viajante = request.query_params.get('viajante')
+        if viajante:
+            favorecido = travel.beneficiaries.filter(pk=viajante).first()
+            if favorecido is None:
+                return Response({'detail': 'Viajante não encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        payload = montar_payload_nova_sv(travel, favorecido)
         return Response({
             'prefixo': PREFIXO,
             'payload': payload,
@@ -400,6 +414,33 @@ class TravelRequestSaguActionsMixin:
         return Response({
             'numero_sv_sdp': travel.numero_sv_sdp,
             'numero_sv_sdp_em': travel.numero_sv_sdp_em,
+        })
+
+    @action(detail=True, methods=['post'], url_path='resultado-sdp')
+    def resultado_sdp(self, request, pk=None):
+        """Logística ou financeiro registra o que o SDP decidiu."""
+        from .fila_sdp import PAPEL_RESULTADO, registrar_resultado
+        if request.user.profile.profile_role not in PAPEL_RESULTADO:
+            return Response(
+                {'detail': 'Acesso restrito à logística e ao financeiro.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        travel = self.get_object()
+        try:
+            registrar_resultado(
+                travel,
+                request.data.get('resultado') or '',
+                request.user.profile,
+                request.data.get('numero_av') or '',
+                request.data.get('numero_rt') or '',
+            )
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'status': travel.status,
+            'sdp_resultado': travel.sdp_resultado,
+            'numero_av_sdp': travel.numero_av_sdp,
+            'numero_rt_sdp': travel.numero_rt_sdp,
         })
 
 

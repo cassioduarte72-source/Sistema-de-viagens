@@ -33,7 +33,7 @@ class TravelRequestPermission(permissions.BasePermission):
                 return True
             return action in (
                 'change_status', 'concluir_sdp', 'informar_sei', 'informar_empenho',
-                'numero_sv_sdp',
+                'numero_sv_sdp', 'resultado_sdp',
             )
 
         # Dono da solicitação: acesso total (edição controlada pelo status na view)

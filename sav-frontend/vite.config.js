@@ -22,6 +22,10 @@ async function gerarBookmarklet() {
     resolve(raiz, 'bookmarklet/fixtures/nova-sv-ficticia.html'),
     resolve(raiz, 'public/nova-sv-ficticia.html'),
   )
+  copyFileSync(
+    resolve(raiz, 'bookmarklet/fixtures/sv-gerada-ficticia.html'),
+    resolve(raiz, 'public/sv-gerada-ficticia.html'),
+  )
 }
 
 function pluginBookmarklet() {

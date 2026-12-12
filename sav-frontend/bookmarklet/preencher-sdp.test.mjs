@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import {
-  PREFIXO, aplicar, decodificar, documentos, escolherOpcao, iniciar, normalizar,
+  PREFIXO, PREFIXO_SV, aplicar, decodificar, documentos, escolherOpcao, iniciar, normalizar,
 } from './preencher-sdp.js';
 
 const mapa = JSON.parse(readFileSync(
@@ -219,4 +219,42 @@ test('o pacote minificado do build também preenche', async () => {
   assert.equal(resultado.preenchidos, 32);
   assert.equal(dom.window.document.getElementById('roteiro').value, 'Cruz das Almas - Salvador');
   assert.match(dom.window.document.getElementById('sagu-sdp-resumo').textContent, /confira e clique em Encaminhar você mesmo/);
+});
+
+test('numa página que já mostra a SV, copia o número e não envia', async () => {
+  const htmlNumero = `<!DOCTYPE html><html><body>
+    <h1>SV gerada — página fictícia</h1>
+    <p>Número da SV: CNPMF-000004/2026</p>
+    <button type="submit" id="encaminhar" onclick="window.__envio=(window.__envio||0)+1">Encaminhar</button>
+    <button type="submit" id="salvar">Salvar</button>
+  </body></html>`;
+  const dom = new JSDOM(htmlNumero, { url: 'https://sdp.exemplo.local/sv/1', runScripts: 'dangerously' });
+  let cliques = 0;
+  dom.window.HTMLElement.prototype.click = () => { cliques += 1; };
+  dom.window.localStorage.setItem('sagu-sdp-id', 'viajante:11111111-1111-1111-1111-111111111111');
+  let escrito = '';
+  dom.window.navigator.clipboard = {
+    readText: async () => '',
+    writeText: async (t) => { escrito = t; },
+  };
+  const r = await iniciar(mapa, { window: dom.window });
+  assert.equal(r.capturado, true);
+  assert.equal(r.numero, 'CNPMF-000004/2026');
+  assert.equal(escrito, `${PREFIXO_SV}viajante:11111111-1111-1111-1111-111111111111:CNPMF-000004/2026`);
+  assert.match(dom.window.document.getElementById('sagu-sdp-resumo').textContent, /número copiado, cole no SAGU/);
+  assert.equal(cliques, 0);
+  assert.equal(dom.window.__envio || 0, 0);
+
+  const dois = new JSDOM(`<body><p>CNPMF-000004/2026</p><p>CNPMF-000009/2026</p></body>`, {
+    url: 'https://sdp.exemplo.local/sv/2',
+  });
+  let escolha = '';
+  dois.window.prompt = () => '2';
+  dois.window.navigator.clipboard = {
+    readText: async () => '',
+    writeText: async (t) => { escolha = t; },
+  };
+  const segundo = await iniciar(mapa, { window: dois.window });
+  assert.equal(segundo.numero, 'CNPMF-000009/2026');
+  assert.match(escolha, /CNPMF-000009\/2026$/);
 });

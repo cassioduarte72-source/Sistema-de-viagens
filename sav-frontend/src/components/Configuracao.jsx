@@ -13,6 +13,7 @@ export default function Configuracao() {
   const [erro, setErro] = useState('');
   const [mapaTexto, setMapaTexto] = useState('');
   const [mapaPersonalizado, setMapaPersonalizado] = useState(false);
+  const [modo, setModo] = useState({ aprovacao_no_sdp: true, solicitante_copia_sdp: false });
 
   function carregar() {
     api.diariasConfig().then(setDiarias).catch((e) => setErro(firstError(e)));
@@ -22,6 +23,7 @@ export default function Configuracao() {
       setMapaTexto(JSON.stringify(r.mapa, null, 2));
       setMapaPersonalizado(Boolean(r.personalizado));
     }).catch(() => {});
+    api.modoAprovacao().then(setModo).catch(() => {});
   }
   useEffect(carregar, []);
 
@@ -76,6 +78,28 @@ export default function Configuracao() {
       <p className="page-sub">Objetivos de viagem, tabela de diárias, rótulos do SDP e importação do SIRH.</p>
       {erro && <div className="alert error">{erro}</div>}
       {msg && <div className="alert warn">{msg}</div>}
+      <div className="card block">
+        <h3>Aprovação no SDP</h3>
+        <p className="hint">
+          Ligado (padrão): o solicitante envia a viagem e a logística coloca no SDP.
+          A chefia do SAGU não aprova essas viagens. Desligado: a aprovação volta a ser a do próprio SAGU.
+        </p>
+        <label style={{ display: 'block', marginBottom: 8 }}>
+          <input type="checkbox" checked={!!modo.aprovacao_no_sdp}
+            onChange={(e) => setModo((atual) => ({ ...atual, aprovacao_no_sdp: e.target.checked }))} />
+          {' '}Aprovação no SDP
+        </label>
+        <label style={{ display: 'block', marginBottom: 8 }}>
+          <input type="checkbox" checked={!!modo.solicitante_copia_sdp}
+            onChange={(e) => setModo((atual) => ({ ...atual, solicitante_copia_sdp: e.target.checked }))} />
+          {' '}Solicitante também pode copiar para o SDP
+        </label>
+        <button className="btn" type="button" onClick={() => api.salvarModoAprovacao(modo)
+          .then((r) => { setModo(r); setMsg('Modo de aprovação atualizado.'); })
+          .catch((e) => setErro(firstError(e)))}>
+          Salvar modo
+        </button>
+      </div>
       <div className="card block">
         <h3>Objetivos de viagem</h3>
         <ul>{objetivos.map((o) => <li key={o.id}>{o.name}</li>)}</ul>

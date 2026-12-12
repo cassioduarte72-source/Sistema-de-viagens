@@ -14,6 +14,7 @@ from apps.travel_requests.models import (
     TravelAdvance, TravelBeneficiary, TravelRequest,
 )
 from apps.travel_requests.sdp_models import TravelObjective
+from apps.travel_requests.fila_sdp import definir_modo
 from apps.travel_requests.sdp_preenchimento import (
     AVISO_OBJETIVO, OBJETIVOS_SDP, PREFIXO, formatar_quantidade, mapear_objetivo,
     montar_payload_nova_sv, normalizar_numero_sv_sdp, registrar_numero_sv_sdp,
@@ -214,6 +215,7 @@ class TestNumeroSvApi(TestCase):
         self.client = APIClient()
 
     def test_endpoint_devolve_o_texto_e_grava_o_numero(self):
+        definir_modo(True, True)
         self.client.force_authenticate(user=self.dono.user)
         resposta = self.client.get(f'/api/v1/travel-requests/{self.viagem.id}/sdp-nova-sv/')
         assert resposta.status_code == 200

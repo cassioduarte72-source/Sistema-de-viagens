@@ -109,6 +109,8 @@ class TravelRequest(BaseModel):
         # Código com 20 caracteres (limite da coluna). Rótulo do SAGU.
         CANCELLED_REQUESTER = 'CANCELLED_REQUESTER', 'Cancelada pelo solicitante'
         COMPLETED = 'COMPLETED', 'Finalizada'
+        # Enquanto a aprovação ocorre no SDP. Cabe em 20 caracteres.
+        AWAITING_SDP = 'AWAITING_SDP', 'Enviada ao SDP – aguardando aprovação no SDP'
 
     # --- Aliases legados (compatibilidade com código que usa constantes planas) ---
     EMPLOYEE = EmployeeType.EMPLOYEE
@@ -123,6 +125,7 @@ class TravelRequest(BaseModel):
     CANCELLED = StatusChoices.CANCELLED
     CANCELLED_REQUESTER = StatusChoices.CANCELLED_REQUESTER
     COMPLETED = StatusChoices.COMPLETED
+    AWAITING_SDP = StatusChoices.AWAITING_SDP
 
     # Número sequencial gerado automaticamente via signal: SAV-2026-00001
     request_number = models.CharField(
@@ -282,6 +285,27 @@ class TravelRequest(BaseModel):
     numero_sv_sdp_em = models.DateTimeField(
         null=True, blank=True, verbose_name='Número da SV registrado em',
     )
+    sv_enviado_por = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='sv_enviadas', verbose_name='SV enviada por',
+    )
+    sdp_resultado = models.CharField(
+        max_length=20, blank=True, verbose_name='Resultado no SDP',
+        help_text='APROVADA, NAO_APROVADA, CANCELADA ou DEVOLVIDA.',
+    )
+    sdp_resultado_em = models.DateTimeField(
+        null=True, blank=True, verbose_name='Resultado no SDP em',
+    )
+    sdp_resultado_por = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='resultados_sdp', verbose_name='Resultado no SDP por',
+    )
+    numero_av_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da AV no SDP',
+    )
+    numero_rt_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da RT no SDP',
+    )
     complement_of = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='complements', verbose_name='Complementação de',
@@ -385,8 +409,9 @@ class TravelRequest(BaseModel):
         # lançar no SDP marca como Finalizada (SUBMITTED → COMPLETED).
         'SUBMITTED': [
             'UNDER_REVIEW', 'APPROVED', 'REJECTED',
-            'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED',
+            'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED', 'AWAITING_SDP',
         ],
+        'AWAITING_SDP': ['APPROVED', 'REJECTED', 'CANCELLED', 'DRAFT'],
         'UNDER_REVIEW': [
             'APPROVED', 'REJECTED', 'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED',
         ],
@@ -691,6 +716,17 @@ class TravelBeneficiary(DadosPagamento, BaseModel):
     # Nº do processo SEI do favorecido: NNNNN.NNNNNN/NNNN-NN
     sei_process = models.CharField(
         max_length=25, blank=True, verbose_name='Processo SEI',
+    )
+    # No SDP cada favorecido tem a própria SV. A fila da logística é uma linha por viajante.
+    numero_sv_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da SV no SDP',
+    )
+    numero_sv_sdp_em = models.DateTimeField(
+        null=True, blank=True, verbose_name='Número da SV registrado em',
+    )
+    sv_enviado_por = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='sv_enviadas_viajante', verbose_name='SV enviada por',
     )
 
     class Meta:

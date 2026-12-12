@@ -78,7 +78,16 @@ export const api = {
   cancelTrip: (id) => request(`/travel-requests/${id}/cancel/`, { method: 'POST' }),
   statusHistory: (id) => request(`/travel-requests/${id}/status-history/`),
   sdpTranscript: (id) => request(`/travel-requests/${id}/sdp-transcript/`),
-  sdpNovaSv: (id) => request(`/travel-requests/${id}/sdp-nova-sv/`),
+  sdpNovaSv: (id, viajante) => request(
+    `/travel-requests/${id}/sdp-nova-sv/${viajante ? `?viajante=${encodeURIComponent(viajante)}` : ''}`,
+  ),
+  modoAprovacao: () => request('/sdp/modo-aprovacao/'),
+  salvarModoAprovacao: (body) => request('/sdp/modo-aprovacao/', { method: 'PUT', body }),
+  filaSdp: (q) => request(`/sdp/fila-envio/${q ? `?${q}` : ''}`),
+  registrarLinhaSdp: (linha, texto) => request('/sdp/registrar-fila/', {
+    method: 'POST', body: { linha, texto },
+  }),
+  resultadoSdp: (id, body) => request(`/travel-requests/${id}/resultado-sdp/`, { method: 'POST', body }),
   registrarNumeroSv: (id, numero) => request(`/travel-requests/${id}/numero-sv-sdp/`, {
     method: 'POST', body: { numero_sv_sdp: numero },
   }),

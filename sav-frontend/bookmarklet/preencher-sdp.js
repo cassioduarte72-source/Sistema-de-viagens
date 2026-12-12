@@ -9,6 +9,7 @@
  */
 
 export const PREFIXO = 'SAGU-SDP:v1:';
+export const PREFIXO_SV = 'SAGU-SV:';
 
 const AMARELO = '#fff3a0';
 const BORDA_AMARELA = '#e6b800';
@@ -412,14 +413,104 @@ function lerTexto(win) {
   return Promise.resolve(pedirCola(win));
 }
 
+export function numerosVisiveis(win) {
+  const achados = [];
+  const vistos = new Set();
+  const regra = /[A-Z]{2,12}-\d{6}\/\d{4}(?!\d)/g;
+  documentos(win).forEach((doc) => {
+    const raiz = doc.body || doc.documentElement;
+    if (!raiz) return;
+    const texto = raiz.innerText || raiz.textContent || '';
+    regra.lastIndex = 0;
+    let achado = regra.exec(texto);
+    while (achado) {
+      if (!vistos.has(achado[0])) {
+        vistos.add(achado[0]);
+        achados.push(achado[0]);
+      }
+      achado = regra.exec(texto);
+    }
+  });
+  return achados;
+}
+
+function mostrarAviso(doc, texto) {
+  if (!doc) return;
+  const antigo = doc.getElementById('sagu-sdp-resumo');
+  if (antigo) antigo.remove();
+  const box = doc.createElement('div');
+  box.id = 'sagu-sdp-resumo';
+  box.setAttribute('role', 'status');
+  box.textContent = texto;
+  box.style.cssText = [
+    'position:fixed', 'bottom:16px', 'right:16px', 'z-index:2147483647',
+    'background:#14532d', 'color:#fff', 'padding:14px 16px', 'border-radius:10px',
+    'max-width:420px', 'font:14px/1.45 Arial,sans-serif',
+    'box-shadow:0 8px 24px rgba(0,0,0,.3)',
+  ].join(';');
+  (doc.body || doc.documentElement).appendChild(box);
+}
+
+function idNoTexto(texto) {
+  const payload = decodificar(texto);
+  return (payload && payload.id_linha) || '';
+}
+
+function idGuardado(win) {
+  let local = '';
+  try { local = win.localStorage.getItem('sagu-sdp-id') || ''; } catch { /* navegador privado */ }
+  const clip = win.navigator && win.navigator.clipboard;
+  if (clip && clip.readText) {
+    return clip.readText().then((t) => idNoTexto(t) || local).catch(() => local);
+  }
+  return Promise.resolve(local);
+}
+
+function lembrarLinha(win, payload) {
+  const id = payload && payload.id_linha;
+  if (!id) return;
+  try { win.localStorage.setItem('sagu-sdp-id', id); } catch { /* navegador privado */ }
+}
+
+export function capturarNumero(win, numeros) {
+  let escolhido = numeros[0];
+  if (numeros.length > 1) {
+    const lista = numeros.map((n, i) => `${i + 1}) ${n}`).join('\n');
+    const resp = win.prompt(
+      `Há mais de um número de SV nesta página. Digite o da lista (1 a ${numeros.length}):\n${lista}`,
+      '1',
+    );
+    const indice = Number.parseInt(resp, 10) - 1;
+    if (!numeros[indice]) {
+      win.alert('Nenhum número escolhido. Nada foi copiado.');
+      return Promise.resolve({ capturado: false, numeros });
+    }
+    escolhido = numeros[indice];
+  }
+  return idGuardado(win).then((id) => {
+    const texto = id ? `${PREFIXO_SV}${id}:${escolhido}` : `${PREFIXO_SV}${escolhido}`;
+    const clip = win.navigator && win.navigator.clipboard;
+    const copiar = clip && clip.writeText
+      ? clip.writeText(texto).catch(() => { win.prompt('Copie este texto e cole no SAGU:', texto); })
+      : Promise.resolve(win.prompt('Copie este texto e cole no SAGU:', texto));
+    return copiar.then(() => {
+      mostrarAviso(documentos(win)[0], 'número copiado, cole no SAGU');
+      return { capturado: true, numero: escolhido, texto };
+    });
+  });
+}
+
 export function iniciar(mapa, opcoes) {
   const win = (opcoes && opcoes.window) || janelaRaiz(typeof window !== 'undefined' ? window : globalThis);
+  const numeros = numerosVisiveis(win);
+  if (numeros.length) return capturarNumero(win, numeros);
   return lerTexto(win).then((texto) => {
     const payload = decodificar(texto);
     if (!payload) {
       win.alert('O texto não é um pacote do SAGU (deve começar com SAGU-SDP:v1:). Nada foi preenchido.');
       return { preenchidos: 0, naoEncontrados: 0, faltas: [] };
     }
+    lembrarLinha(win, payload);
     return aplicar(win, payload, mapa || {});
   });
 }
