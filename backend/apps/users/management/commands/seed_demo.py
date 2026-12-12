@@ -346,12 +346,10 @@ class Command(BaseCommand):
                 'is_example': True,
             },
         )
-        for codigo, nome, aliquota in (
-            ('IRRF', 'IRRF', '1.500'), ('INSS', 'INSS', '11.000'), ('ISS', 'ISS', '5.000'),
-        ):
-            TaxParameter.objects.update_or_create(
-                code=codigo, defaults={'name': nome, 'rate': Decimal(aliquota), 'active': True},
-            )
+        TaxParameter.objects.filter(code__in=('INSS', 'ISS')).delete()
+        TaxParameter.objects.update_or_create(
+            code='IRRF', defaults={'name': 'IRRF', 'rate': Decimal('1.500'), 'active': True},
+        )
         for carta in CreditLetter.objects.all():
             preencher_carta(carta)
 

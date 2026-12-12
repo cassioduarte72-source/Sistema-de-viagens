@@ -276,7 +276,7 @@ class RelatorioViewSet(viewsets.ViewSet):
         from decimal import Decimal
         from apps.travel_requests.models import TravelBeneficiary
         from apps.travel_requests.sdp_models import TaxParameter
-        taxas = list(TaxParameter.objects.filter(active=True).order_by('code'))
+        taxas = list(TaxParameter.objects.filter(active=True, code='IRRF').order_by('code'))
         baldes = {}
         for b in TravelBeneficiary.objects.exclude(
             travel_request__status__in=('DRAFT', 'CANCELLED', 'CANCELLED_REQUESTER', 'REJECTED'),

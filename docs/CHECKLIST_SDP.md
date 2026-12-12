@@ -52,7 +52,7 @@ Legenda: ✅ o gesto existe na tela. Quando o dado vem de outro sistema, a colun
 |---|---|---|---|
 | Cadastrar fatura | Formulário em Passagens e faturas | ✅ | |
 | Emitir solicitação de crédito | Gerada junto com a fatura | ✅ | |
-| Carta de crédito com IRRF, INSS e ISS | Cálculo pelas alíquotas e lista na tela | ✅ | O mapeamento não trouxe o percentual. A tela edita a alíquota; o exemplo usa 1,5%, 11% e 5% |
+| Carta de crédito com IRRF, INSS e ISS | A carta mostra o IRRF parametrizável e o valor a pagar | ✅ | Regra do SOF: a Embrapa paga o líquido informado na fatura. INSS e ISS não são calculados. O exemplo de IRRF é 1,5% |
 | Autorizar pagamento | Botão na carta, com PIX da agência | ✅ | |
 | Solicitar pagamento da fatura | O mesmo botão gera a solicitação | ✅ | |
 
@@ -63,7 +63,7 @@ Legenda: ✅ o gesto existe na tela. Quando o dado vem de outro sistema, a colun
 | Agência de turismo (unidade, ativa, desconto) | Cadastro, inclusive Ideias Turismo no exemplo | ✅ | |
 | Valores de diárias nacionais | Tela Configuração, tabela de 01/05/2025 | ✅ | |
 | Diária internacional | Mesma tela (`DAILY_RATE_INTERNATIONAL`) | ✅ | Padrão R$ 200,00, editável |
-| Parâmetros de impostos | Tela Configuração, com salvar alíquota | ✅ | Percentual de demonstração, não normativo |
+| Parâmetros de impostos | Tela Configuração, só a alíquota do IRRF | ✅ | INSS e ISS não são parametrizados. O IRRF de demonstração é 1,5% |
 
 ## Consultas e relatórios
 

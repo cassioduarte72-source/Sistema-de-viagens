@@ -96,17 +96,21 @@ class TestCotasEImpostos(TestCase):
         TaxParameter.objects.create(code='ISS', name='ISS', rate=Decimal('5.000'))
         ret = calcular_retencoes(Decimal('1000.00'))
         assert ret['irrf'] == Decimal('15.00')
-        assert ret['inss'] == Decimal('110.00')
-        assert ret['iss'] == Decimal('50.00')
-        assert ret['net'] == Decimal('825.00')
+        assert 'inss' not in ret
+        assert 'iss' not in ret
+        assert ret['net'] == Decimal('1000.00')
         agencia = TravelAgency.objects.create(name='IDEIAS TURISMO LTDA')
         fatura = Invoice.objects.create(agency=agencia, gross_amount=Decimal('1000.00'))
         pedido = CreditRequest.objects.create(invoice=fatura, amount=Decimal('1000.00'), number='CNPMF-000001/2026')
         carta = CreditLetter.objects.create(
             credit_request=pedido, gross_amount=Decimal('1000.00'), number='CNPMF-000002/2026',
+            inss=Decimal('110.00'), iss=Decimal('50.00'),
         )
         preencher_carta(carta)
-        assert carta.net_amount == Decimal('825.00')
+        assert carta.irrf == Decimal('15.00')
+        assert carta.inss == Decimal('0')
+        assert carta.iss == Decimal('0')
+        assert carta.net_amount == Decimal('1000.00')
 
     def test_relatorio_salvo_de_diarias(self):
         perfil = _perfil('rel')

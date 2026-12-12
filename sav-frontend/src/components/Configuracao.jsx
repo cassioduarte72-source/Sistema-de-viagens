@@ -75,19 +75,19 @@ export default function Configuracao() {
         <button className="btn" onClick={salvarDiarias}>Salvar diárias</button>
       </div>
       <div className="card block">
-        <h3>Alíquotas</h3>
-        <p className="hint">O mapeamento do SDP nomeou IRRF, INSS e ISS sem o percentual. Os números abaixo são de demonstração e podem ser editados.</p>
+        <h3>Alíquota do IRRF</h3>
+        <p className="hint">Na fatura de passagens e na carta de crédito a Embrapa paga o valor líquido informado. INSS e ISS não são calculados. O IRRF continua parametrizável.</p>
         <table className="table">
           <thead><tr><th>Imposto</th><th>Alíquota (%)</th><th></th></tr></thead>
           <tbody>
-            {impostos.map((imp, i) => (
+            {impostos.filter((imp) => imp.code === 'IRRF').map((imp) => (
               <tr key={imp.id}>
                 <td>{imp.name}</td>
                 <td>
                   <input style={{ width: 90 }} value={imp.rate} onChange={(e) => {
-                    const copia = [...impostos];
-                    copia[i] = { ...imp, rate: e.target.value };
-                    setImpostos(copia);
+                    setImpostos(impostos.map((item) => (
+                      item.id === imp.id ? { ...item, rate: e.target.value } : item
+                    )));
                   }} />
                 </td>
                 <td><button className="btn ghost" onClick={() => salvarAliquota(imp)}>Salvar alíquota</button></td>

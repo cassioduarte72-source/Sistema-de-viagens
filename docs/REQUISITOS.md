@@ -104,7 +104,7 @@ Fases da SV, com reedição, retorno à fase anterior e complementação (`compl
 
 Cota por unidade e tipo: inicial, remanejado, suplementado, bloqueado/empenhado, utilizado e saldo calculado. A confirmação guarda três fontes (solicitação, confirmação, aprovação), unidade executora, plano de ação e centro de custo.
 
-Passagem: RT com bilhete cadastrado ou confirmado, agência (desconto nacional e internacional; no CNPMF, Ideias Turismo), fatura, solicitação de crédito, carta de crédito com IRRF, INSS e ISS lidos de `TaxParameter` (a alíquota não veio no mapeamento — nasce zerada, para parametrizar), autorização e solicitação de pagamento, com exclusão e suspensão.
+Passagem: RT com bilhete cadastrado ou confirmado, agência (desconto nacional e internacional; no CNPMF, Ideias Turismo), fatura, solicitação de crédito e carta de crédito. Na fatura e na carta a Embrapa paga o valor líquido informado. O IRRF continua em `TaxParameter` (a alíquota não veio no mapeamento; o exemplo usa 1,5%). INSS e ISS não são calculados. Autorização e solicitação de pagamento usam esse líquido, com exclusão e suspensão.
 
 PCV no modelo: fases até atesto, atesto financeiro, aprovação e encerramento com devolução ou recebimento; número do relatório de viagem e se foi entregue; valor comprovado e valor aprovado; marca de comprovante; bilhete não utilizado na RT. O PDF que já existia não é o formulário oficial do SDP.
 
@@ -149,7 +149,7 @@ Papéis: solicitante, chefia (`SUPERVISOR`, e só a chefia do solicitante quando
 | Objetivo e tipo de favorecido | ~56 objetivos; empregado, colaborador brasileiro ou estrangeiro; ônus; nacional/internacional | Modalidade e favorecido com motorista | Objetivo cadastrável (lista parcial); tipos do SDP no favorecido; ônus já existia |
 | Diárias | Qtd em 0,5, valor base 160, fator, total | Qtd, valor, hotel, adicionais | Tabela 160/128 e tetos 640/512; fator; hotel com teto 480/384 |
 | Outros adiantamentos | Natureza, valor, justificativa | Não | Já existia; entra no teto de 4 vezes as diárias |
-| Passagens | RT, bilhete, agência, fatura, crédito, carta com IRRF/INSS/ISS, autorização e solicitação de pagamento | Não | Modelos e cálculo de retenção. Sem tela de agência |
+| Passagens | RT, bilhete, agência, fatura, crédito, carta com IRRF/INSS/ISS, autorização e solicitação de pagamento | Não | Modelos e tela. O pagamento é o líquido informado na fatura. Só o IRRF é calculado; INSS e ISS não entram |
 | PCV | Relatório, comprovado x aprovado, devolver ou receber, bilhete não usado, atesto, atesto financeiro, encerramento | Não | Fases e campos no modelo; tela atual cobre lançamento, atesto do SOF e PDF |
 | Impressões | AV, RT, PCV, seguro, papeleta | Não | Só o PDF da PCV já existente |
 | Relatórios salvos | Gerador por contexto | XLSX anual | Definição salva e duas métricas; painel e XLSX anual do SAGU |
@@ -166,7 +166,7 @@ Campos: tipo da chave (CPF, CNPJ, e-mail, telefone ou aleatória), a chave, o no
 
 - Tabela de diárias e prazos: `SystemConfig` (seção 1).
 - Alçada do SDP: `SdpApprovalRule.when`, quando o gatilho for conhecido.
-- Impostos da carta: `TaxParameter`.
+- IRRF da carta: `TaxParameter`, código `IRRF`. INSS e ISS não são calculados; o valor a pagar é o líquido informado na fatura.
 - Objetivo novo: cadastro `TravelObjective`.
 - Campo de integração ainda sem coluna: `POST /travel-requests/{id}/integracao/`.
 - Ordem da chefia, do SLT, do SOF e do ordenador: `ApprovalRoute` no admin.

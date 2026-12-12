@@ -181,24 +181,20 @@ def utilizar_cota(quota: UnitQuota, amount: Decimal):
     return quota
 
 
-def calcular_retencoes(bruto: Decimal) -> dict:
-    """Aplica as alíquotas ativas (IRRF, INSS, ISS) sobre o valor bruto da carta."""
-    bruto = Decimal(bruto).quantize(CENT, rounding=ROUND_HALF_UP)
-    saida = {'gross': bruto}
-    total = Decimal('0')
-    for imposto in TaxParameter.objects.filter(active=True):
-        valor = (bruto * (imposto.rate or 0) / Decimal('100')).quantize(CENT, rounding=ROUND_HALF_UP)
-        saida[imposto.code.lower()] = valor
-        total += valor
-    saida['net'] = (bruto - total).quantize(CENT)
-    return saida
+def calcular_retencoes(liquido: Decimal) -> dict:
+    """Calcula só o IRRF. INSS e ISS não são aplicados. O líquido informado é o valor a pagar."""
+    liquido = Decimal(liquido).quantize(CENT, rounding=ROUND_HALF_UP)
+    irrf = Decimal('0')
+    for imposto in TaxParameter.objects.filter(active=True, code='IRRF'):
+        irrf += (liquido * (imposto.rate or 0) / Decimal('100')).quantize(CENT, rounding=ROUND_HALF_UP)
+    return {'gross': liquido, 'irrf': irrf, 'net': liquido}
 
 
 def preencher_carta(carta: CreditLetter) -> CreditLetter:
     ret = calcular_retencoes(carta.gross_amount)
     carta.irrf = ret.get('irrf', Decimal('0'))
-    carta.inss = ret.get('inss', Decimal('0'))
-    carta.iss = ret.get('iss', Decimal('0'))
+    carta.inss = Decimal('0')
+    carta.iss = Decimal('0')
     carta.save(update_fields=['irrf', 'inss', 'iss', 'updated_at'])
     return carta
 

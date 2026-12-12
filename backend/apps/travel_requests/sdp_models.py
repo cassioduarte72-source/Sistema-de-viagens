@@ -187,7 +187,7 @@ class TravelAgency(DadosPagamento, BaseModel):
 
 
 class TaxParameter(BaseModel):
-    """Parâmetros de impostos da carta de crédito: IRRF, INSS, ISS."""
+    """Alíquota do IRRF na carta de crédito. INSS e ISS não são calculados."""
     code = models.CharField(max_length=10, unique=True)
     name = models.CharField(max_length=40)
     rate = models.DecimalField(max_digits=6, decimal_places=3, verbose_name='Alíquota (%)')
@@ -289,7 +289,7 @@ class CreditRequest(BaseModel):
 
 
 class CreditLetter(BaseModel):
-    """Carta de crédito com retenções parametrizadas (IRRF, INSS, ISS)."""
+    """Carta de crédito. O IRRF é parametrizável; INSS e ISS não entram. A Embrapa paga o líquido informado."""
     number = models.CharField(max_length=25, unique=True, blank=True)
     credit_request = models.OneToOneField(
         CreditRequest, on_delete=models.PROTECT, related_name='letter',
@@ -305,7 +305,8 @@ class CreditLetter(BaseModel):
 
     @property
     def net_amount(self) -> Decimal:
-        return (self.gross_amount or 0) - (self.irrf or 0) - (self.inss or 0) - (self.iss or 0)
+        """Valor a pagar: o líquido informado na fatura, sem desconto de INSS ou ISS."""
+        return self.gross_amount or Decimal('0')
 
 
 class PaymentAuthorizationDoc(DadosPagamento, BaseModel):
