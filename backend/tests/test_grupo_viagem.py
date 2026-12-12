@@ -86,7 +86,7 @@ def _corpo(saida, volta, viajantes, **extra):
 
 class TestGrupoViagem(TestCase):
     def setUp(self):
-        self.autor = _pessoa('autor', nome='Autor Exemplo')
+        self.autor = _pessoa('autor', nome='André Lima Exemplo')
         self.sil = _pessoa('logistica', papel='SIL', nome='Logística Exemplo')
         self.cliente = _cliente(self.autor)
         self.cliente_sil = _cliente(self.sil)
@@ -95,8 +95,8 @@ class TestGrupoViagem(TestCase):
 
     def _criar(self, viajantes=None, **extra):
         pessoas = viajantes or [
-            _viajante('Autor Exemplo', '111.111.111-11', self.atividade, conduz=True),
-            _viajante('Colega Exemplo', '222.222.222-22', self.atividade),
+            _viajante('André Lima Exemplo', '900.000.001-75', self.atividade, conduz=True),
+            _viajante('Helena Costa Exemplo', '900.000.002-56', self.atividade),
         ]
         return self.cliente.post(
             '/api/v1/grupos/', _corpo(self.saida, self.volta, pessoas, **extra), format='json',
@@ -105,11 +105,11 @@ class TestGrupoViagem(TestCase):
     def test_cria_grupo_com_uma_requisicao_e_dados_individuais(self):
         resposta = self._criar(viajantes=[
             _viajante(
-                'Autor Exemplo', '111.111.111-11', self.atividade, conduz=True,
+                'André Lima Exemplo', '900.000.001-75', self.atividade, conduz=True,
                 sdp_number='CNPMF-000111/2026',
             ),
             _viajante(
-                'Colega Exemplo', '222.222.222-22', self.atividade,
+                'Helena Costa Exemplo', '900.000.002-56', self.atividade,
                 sdp_number='CNPMF-000222/2026', payment_order='2026OB000111',
                 estimated_ticket='80.00',
             ),
@@ -125,9 +125,9 @@ class TestGrupoViagem(TestCase):
         self.assertEqual(VehicleRequisition.objects.filter(grupo__isnull=False).count(), 1)
         req = VehicleRequisition.objects.get(grupo__isnull=False)
         self.assertEqual(req.seats_needed, 2)
-        self.assertIn('Autor Exemplo (condutor)', req.passengers)
-        self.assertIn('Colega Exemplo', req.passengers)
-        self.assertEqual(req.conductor_name, 'Autor Exemplo')
+        self.assertIn('André Lima Exemplo (condutor)', req.passengers)
+        self.assertIn('Helena Costa Exemplo', req.passengers)
+        self.assertEqual(req.conductor_name, 'André Lima Exemplo')
         self.assertFalse(req.needs_driver)
         colega = TravelRequest.objects.get(sdp_number='CNPMF-000222/2026')
         self.assertEqual(colega.payment_order, '2026OB000111')
@@ -138,9 +138,9 @@ class TestGrupoViagem(TestCase):
     def test_periodo_proprio_gera_aviso_e_nao_bloqueia(self):
         volta_cedo = (self.volta - timedelta(days=1)).isoformat()
         resposta = self._criar(viajantes=[
-            _viajante('Autor Exemplo', '111.111.111-11', self.atividade, conduz=True),
+            _viajante('André Lima Exemplo', '900.000.001-75', self.atividade, conduz=True),
             _viajante(
-                'Colega Exemplo', '222.222.222-22', self.atividade, return_date=volta_cedo,
+                'Helena Costa Exemplo', '900.000.002-56', self.atividade, return_date=volta_cedo,
             ),
         ])
         self.assertEqual(resposta.status_code, 201, resposta.content)
@@ -154,8 +154,8 @@ class TestGrupoViagem(TestCase):
         primeiro = self._criar()
         self.assertEqual(primeiro.status_code, 201, primeiro.content)
         repetido = self._criar(viajantes=[
-            _viajante('Outra Pessoa', '333.333.333-33', self.atividade, conduz=True),
-            _viajante('Colega Exemplo', '222.222.222-22', self.atividade),
+            _viajante('Paula Nunes Exemplo', '900.000.012-28', self.atividade, conduz=True),
+            _viajante('Helena Costa Exemplo', '900.000.002-56', self.atividade),
         ])
         self.assertEqual(repetido.status_code, 400, repetido.content)
         self.assertTrue(repetido.json()['alerta'])
@@ -165,8 +165,8 @@ class TestGrupoViagem(TestCase):
         self.assertEqual(self._criar().status_code, 201)
         longe = _periodo(160)
         resposta = self.cliente.post('/api/v1/grupos/', _corpo(longe[0], longe[1], [
-            _viajante('Autor Exemplo', '111.111.111-11', self.atividade, conduz=True),
-            _viajante('Colega Exemplo', '222.222.222-22', self.atividade),
+            _viajante('André Lima Exemplo', '900.000.001-75', self.atividade, conduz=True),
+            _viajante('Helena Costa Exemplo', '900.000.002-56', self.atividade),
         ]), format='json')
         self.assertEqual(resposta.status_code, 201, resposta.content)
         self.assertEqual(GrupoViagem.objects.count(), 2)
@@ -184,7 +184,7 @@ class TestGrupoViagem(TestCase):
             )
             TravelBeneficiary.objects.create(
                 travel_request=viagem, full_name=f'Pessoa {sdp}',
-                cpf='555.555.555-55' if sdp.endswith('301/2026') else '666.666.666-66',
+                cpf='900.000.014-90' if sdp.endswith('301/2026') else '900.000.015-70',
                 start_date=self.saida, end_date=volta, daily_quantity=1, daily_rate=80,
             )
             TravelAdvance.objects.create(
@@ -273,7 +273,7 @@ class TestGrupoViagem(TestCase):
             aviso.active = False
             aviso.save(update_fields=['active', 'updated_at'])
             novo = self.cliente.post(f'/api/v1/grupos/{grupo_id}/viajantes/', {
-                'full_name': 'Novo Colega', 'cpf': '444.444.444-44',
+                'full_name': 'Igor Ramos Exemplo', 'cpf': '900.000.013-09',
                 'daily_quantity': '1', 'daily_rate': '100.00',
                 'research_activity': str(self.atividade.id),
             }, format='json')
@@ -283,8 +283,8 @@ class TestGrupoViagem(TestCase):
     def test_saldo_bloqueia_ou_so_alerta(self):
         curta = _atividade('PA-CURTA', '100.00')
         criado = self._criar(viajantes=[
-            _viajante('Autor Exemplo', '111.111.111-11', curta, conduz=True, daily_rate='200.00'),
-            _viajante('Colega Exemplo', '222.222.222-22', curta, daily_rate='200.00'),
+            _viajante('André Lima Exemplo', '900.000.001-75', curta, conduz=True, daily_rate='200.00'),
+            _viajante('Helena Costa Exemplo', '900.000.002-56', curta, daily_rate='200.00'),
         ])
         self.assertEqual(criado.status_code, 201, criado.content)
         quadro = criado.json()['conferencia']
@@ -305,9 +305,9 @@ class TestGrupoViagem(TestCase):
 
     def test_periodo_que_nao_cruza_o_grupo_e_recusado(self):
         resposta = self._criar(viajantes=[
-            _viajante('Autor Exemplo', '111.111.111-11', self.atividade, conduz=True),
+            _viajante('André Lima Exemplo', '900.000.001-75', self.atividade, conduz=True),
             _viajante(
-                'Colega Exemplo', '222.222.222-22', self.atividade,
+                'Helena Costa Exemplo', '900.000.002-56', self.atividade,
                 departure_date=(self.volta + timedelta(days=10)).isoformat(),
                 return_date=(self.volta + timedelta(days=12)).isoformat(),
             ),
