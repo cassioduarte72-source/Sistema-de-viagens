@@ -87,6 +87,7 @@ class VehicleRequisitionSerializer(serializers.ModelSerializer):
 
 class MaintenanceSerializer(serializers.ModelSerializer):
     alerta = serializers.SerializerMethodField()
+    vehicle_plate = serializers.CharField(source='vehicle.plate', read_only=True)
 
     class Meta:
         model = VehicleMaintenance

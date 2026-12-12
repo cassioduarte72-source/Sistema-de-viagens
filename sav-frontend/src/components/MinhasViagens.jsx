@@ -10,6 +10,13 @@ export default function MinhasViagens({ onNew, onOpen }) {
   const load = () => api.minhasViagens().then(setRows).catch((e) => setError(firstError(e)));
   useEffect(() => { load(); }, []);
 
+  async function clonar(row, complement) {
+    try {
+      const r = complement ? await api.complementarViagem(row.id) : await api.copiarViagem(row.id);
+      onOpen(r.id);
+    } catch (e) { setError(firstError(e)); }
+  }
+
   async function cancel(row) {
     if (!window.confirm(`Cancelar a viagem ${row.numero}?`)) return;
     try { await api.cancelTrip(row.id); load(); }
@@ -57,6 +64,8 @@ export default function MinhasViagens({ onNew, onOpen }) {
                   <td><span className="status" data-s={r.status}>{r.status}</span></td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="btn quiet" onClick={() => onOpen(r.id)}>Detalhes</button>{' '}
+                    <button className="btn quiet" onClick={() => clonar(r, false)}>Copiar</button>{' '}
+                    <button className="btn quiet" onClick={() => clonar(r, true)}>Complementar</button>{' '}
                     {r.pode_cancelar && (
                       <button className="btn danger" onClick={() => cancel(r)}>Cancelar</button>
                     )}

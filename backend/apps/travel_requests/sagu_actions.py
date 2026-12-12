@@ -81,6 +81,46 @@ class TravelRequestSaguActionsMixin:
             'change': StatusChangeSerializer(change).data,
         })
 
+    def _clonar(self, travel, profile, complement):
+        from .models import TravelBeneficiary
+        novo = TravelRequest.objects.create(
+            requester=profile,
+            employee_type=travel.employee_type,
+            cost_type=travel.cost_type,
+            origin_city=travel.origin_city,
+            origin_state=travel.origin_state,
+            destination=travel.destination,
+            departure_date=travel.departure_date,
+            return_date=travel.return_date,
+            objective=('Complementação: ' if complement else 'Cópia: ') + (travel.objective or ''),
+            itinerary=travel.itinerary,
+            transport_means=travel.transport_means,
+            trip_type=travel.trip_type,
+            project=travel.project,
+            sponsor=travel.sponsor,
+            research_activity=travel.research_activity,
+            travel_objective=travel.travel_objective,
+            complement_of=travel if complement else None,
+            is_example=travel.is_example,
+            status=TravelRequest.StatusChoices.DRAFT,
+        )
+        for b in travel.beneficiaries.all():
+            b.pk = None
+            b.id = None
+            b.travel_request = novo
+            b.save()
+        return novo
+
+    @action(detail=True, methods=['post'], url_path='copiar')
+    def copiar(self, request, pk=None):
+        novo = self._clonar(self.get_object(), request.user.profile, complement=False)
+        return Response({'id': str(novo.id), 'numero': novo.request_number}, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='complementar')
+    def complementar(self, request, pk=None):
+        novo = self._clonar(self.get_object(), request.user.profile, complement=True)
+        return Response({'id': str(novo.id), 'numero': novo.request_number}, status=status.HTTP_201_CREATED)
+
     @action(detail=True, methods=['get'], url_path='status-history')
     def status_history(self, request, pk=None):
         travel = self.get_object()
@@ -409,6 +449,7 @@ class WizardActionsMixin:
                 'status': SAGU_STATUS_LABELS.get(t.status, t.status),
                 'saida': t.departure_date,
                 'retorno': t.return_date,
+                'sei': t.sei_process,
                 'pode_cancelar': t.can_be_cancelled,
             }
             for t in trips

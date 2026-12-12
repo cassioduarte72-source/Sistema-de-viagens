@@ -216,6 +216,53 @@ export const api = {
   // action: enviar-chadm | remeter-sil | negar | reservar | iniciar-uso | fechar | cancelar
   requisitionAction: (id, action, body) =>
     request(`/fleet/requisitions/${id}/${action}/`, { method: 'POST', body: body || {} }),
+  copiarViagem: (id) => request(`/travel-requests/${id}/copiar/`, { method: 'POST' }),
+  complementarViagem: (id) => request(`/travel-requests/${id}/complementar/`, { method: 'POST' }),
+  criarRt: (body) => request('/requisicoes-transporte/', { method: 'POST', body }),
+  desfazerBilhete: (id) => request(`/requisicoes-transporte/${id}/desfazer-confirmacao/`, { method: 'POST' }),
+  criarFatura: (body) => request('/faturas/', { method: 'POST', body }),
+  criarCredito: (body) => request('/solicitacoes-credito/', { method: 'POST', body }),
+  criarCarta: (body) => request('/cartas-credito/', { method: 'POST', body }),
+  criarAutorizacaoPagamento: (body) => request('/autorizacoes-pagamento/', { method: 'POST', body }),
+  listarSolicitacoesPagamento: () => unwrap(request('/solicitacoes-pagamento/')),
+  criarSolicitacaoPagamento: (body) => request('/solicitacoes-pagamento/', { method: 'POST', body }),
+  excluirSolicitacaoPagamento: (id) => request(`/solicitacoes-pagamento/${id}/excluir/`, { method: 'POST' }),
+  suspenderSolicitacaoPagamento: (id) => request(`/solicitacoes-pagamento/${id}/suspender/`, { method: 'POST' }),
+  desfazerSuspensaoPagamento: (id) => request(`/solicitacoes-pagamento/${id}/desfazer-suspensao/`, { method: 'POST' }),
+  diariasConfig: () => request('/sdp/diarias/'),
+  salvarDiarias: (body) => request('/sdp/diarias/', { method: 'PUT', body }),
+  impostos: () => unwrap(request('/impostos/')),
+  salvarImposto: (id, body) => request(`/impostos/${id}/`, { method: 'PATCH', body }),
+  objetivos: () => unwrap(request('/objetivos/')),
+  criarObjetivo: (name) => request('/objetivos/', { method: 'POST', body: { name, active: true } }),
+  regras: () => request('/sdp/regras/'),
+  criarRegra: (body) => request('/sdp/regras/', { method: 'POST', body }),
+  confirmarCota: (body) => request('/sdp/confirmar-cota/', { method: 'POST', body }),
+  mudarFase: (viagem, fase) => request('/sdp/fase/', { method: 'POST', body: { viagem, fase } }),
+  retornarFase: (viagem) => request('/sdp/retornar-fase/', { method: 'POST', body: { viagem } }),
+  relatoriosSalvos: () => request('/sdp/relatorios-salvos/'),
+  salvarRelatorio: (body) => request('/sdp/relatorios-salvos/', { method: 'POST', body }),
+  executarRelatorio: (id) => request(`/sdp/${id}/executar/`),
+  tributos: () => request('/relatorios/tributos/'),
+  sirh: () => request('/integracoes/sirh/'),
+  importarSirh: () => request('/integracoes/sirh/importar/', { method: 'POST', body: {} }),
+  async importarSirhArquivo(arquivo) {
+    const data = new FormData();
+    data.append('arquivo', arquivo);
+    const r = await fetch(`${BASE}/integracoes/sirh/importar/`, {
+      method: 'POST',
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      body: data,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, body);
+    return body;
+  },
+  passaportes: () => unwrap(request('/passaportes/')),
+  criarPassaporte: (body) => request('/passaportes/', { method: 'POST', body }),
+  criarManutencao: (body) => request('/fleet/manutencoes/', { method: 'POST', body }),
+  atestoFinanceiro: (id) => request(`/accountability/${id}/atesto-financeiro/`, { method: 'POST', body: {} }),
+  encerrarPcv: (id, desfecho) => request(`/accountability/${id}/close/`, { method: 'POST', body: { desfecho } }),
 };
 
 /** Normaliza respostas paginadas do DRF ({results:[...]}) para lista simples. */

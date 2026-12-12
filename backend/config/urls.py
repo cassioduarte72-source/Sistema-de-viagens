@@ -26,11 +26,12 @@ from apps.travel_requests.views import (
 from apps.travel_requests.relatorios import RelatorioViewSet
 from apps.travel_requests.integracao_views import (
     avaliar_alcada, imprimir, sagu_conciliar, sagu_saldo, sagu_status, sei_gerar, sei_status,
+    sirh_importar, sirh_status,
 )
 from apps.travel_requests.sdp_views import (
     AgencyViewSet, CreditLetterViewSet, CreditRequestViewSet, InvoiceViewSet,
-    ObjectiveViewSet, PaymentAuthorizationViewSet, PaymentRequestViewSet,
-    SdpViewSet, TransportViewSet,
+    ObjectiveViewSet, PassportViewSet, PaymentAuthorizationViewSet, PaymentRequestViewSet,
+    SdpViewSet, TaxParameterViewSet, TransportViewSet,
 )
 from apps.users.views import FavorecidoViewSet, FornecedorViewSet
 from apps.fleet.views import FuelingViewSet
@@ -67,6 +68,8 @@ router.register(r'favorecidos-cadastro', FavorecidoViewSet, basename='favorecido
 router.register(r'fornecedores', FornecedorViewSet, basename='fornecedor')
 router.register(r'fleet/abastecimentos', FuelingViewSet, basename='fueling')
 router.register(r'fleet/manutencoes', MaintenanceViewSet, basename='manutencao')
+router.register(r'impostos', TaxParameterViewSet, basename='imposto')
+router.register(r'passaportes', PassportViewSet, basename='passaporte')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -80,6 +83,8 @@ urlpatterns = [
     path('api/v1/integracoes/sei/', sei_status, name='sei-status'),
     path('api/v1/integracoes/sei/gerar/', sei_gerar, name='sei-gerar'),
     path('api/v1/integracoes/alcada/', avaliar_alcada, name='alcada'),
+    path('api/v1/integracoes/sirh/', sirh_status, name='sirh-status'),
+    path('api/v1/integracoes/sirh/importar/', sirh_importar, name='sirh-importar'),
     path('api/v1/favorecidos/', favorecidos_search, name='favorecidos-search'),
     path('api/v1/atividades-pesquisa/', research_activities_search, name='atividades-pesquisa'),
     path('api/v1/', include(router.urls)),

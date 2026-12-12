@@ -184,6 +184,24 @@ class AccountabilityReportViewSet(viewsets.ModelViewSet):
         )
         return Response(self.get_serializer(report).data)
 
+    @action(detail=True, methods=['post'], url_path='atesto-financeiro')
+    def atesto_financeiro(self, request, pk=None):
+        """Atesto financeiro, separado do atesto da prestação."""
+        profile = request.user.profile
+        if profile.profile_role not in FINANCE_ROLES:
+            return Response({'error': 'Sem permissão.'}, status=status.HTTP_403_FORBIDDEN)
+        report = self.get_object()
+        if report.status != AccountabilityReport.StatusChoices.APPROVED:
+            return Response({'error': 'Ateste a prestação antes do atesto financeiro.'}, status=400)
+        report.financial_attested_at = timezone.now()
+        report.sdp_phase = 'AWAITING_APPROVAL'
+        report.save(update_fields=['financial_attested_at', 'sdp_phase', 'updated_at'])
+        AccountabilityRouting.objects.create(
+            report=report, action='Atesto financeiro', responsible=profile,
+            note=request.data.get('note') or '',
+        )
+        return Response(self.get_serializer(report).data)
+
     @action(detail=True, methods=['post'], url_path='close')
     def close(self, request, pk=None):
         """Encerramento definitivo pelo SOF após atesto e acerto financeiro."""
@@ -196,8 +214,11 @@ class AccountabilityReportViewSet(viewsets.ModelViewSet):
                 {'error': 'Apenas prestações atestadas podem ser encerradas.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        desfecho = (request.data.get('desfecho') or 'zero').lower()
+        fases = {'devolver': 'CLOSED_REFUND', 'receber': 'CLOSED_RECEIPT', 'zero': 'CLOSED'}
         report.status = AccountabilityReport.StatusChoices.CLOSED
-        report.save(update_fields=['status', 'updated_at'])
+        report.sdp_phase = fases.get(desfecho, 'CLOSED')
+        report.save(update_fields=['status', 'sdp_phase', 'updated_at'])
 
         # Marca a viagem como concluída
         travel = report.travel_request

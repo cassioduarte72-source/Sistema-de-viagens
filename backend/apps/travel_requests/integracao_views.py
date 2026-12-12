@@ -86,6 +86,57 @@ def sei_gerar(request):
     return Response(gerado)
 
 
+EMPREGADOS_SIRH = [
+    {'nome': 'Cassio Duarte Oliveira', 'matricula': 'CNPMF-001', 'cpf': '39053344705', 'cargo': 'Supervisor do SOF'},
+    {'nome': 'Ana Paula Nascimento', 'matricula': 'CNPMF-014', 'cpf': '39053344705', 'cargo': 'Analista'},
+    {'nome': 'Francisco Laranjeira', 'matricula': 'CNPMF-022', 'cpf': '', 'cargo': 'Chefe de setor'},
+    {'nome': 'Maria das Graças Souza', 'matricula': 'CNPMF-031', 'cpf': '', 'cargo': 'Pesquisadora'},
+]
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def sirh_status(request):
+    return Response({
+        'conector': 'mock',
+        'observacao': 'O SIRH real não está ligado. A lista abaixo é o mock; a planilha importa empregados para o cadastro.',
+        'empregados': EMPREGADOS_SIRH,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def sirh_importar(request):
+    """Importa empregados do mock ou de uma planilha (nome;matricula;cargo)."""
+    from apps.users.models import Favorecido
+    linhas = []
+    arquivo = request.FILES.get('arquivo')
+    if arquivo:
+        texto = arquivo.read().decode('utf-8', errors='replace')
+        for linha in texto.splitlines():
+            partes = [p.strip() for p in linha.replace(',', ';').split(';')]
+            if len(partes) < 2 or partes[0].lower() in ('nome', 'name'):
+                continue
+            linhas.append({'nome': partes[0], 'matricula': partes[1], 'cargo': partes[2] if len(partes) > 2 else ''})
+    else:
+        linhas = EMPREGADOS_SIRH
+    criados = 0
+    for item in linhas:
+        _, novo = Favorecido.objects.get_or_create(
+            registration_number=item['matricula'],
+            defaults={
+                'full_name': item['nome'],
+                'position': item.get('cargo') or '',
+                'cpf': item.get('cpf') or '',
+                'person_type': 'EMPLOYEE',
+                'unit': 'Embrapa Mandioca e Fruticultura',
+                'is_example': True,
+            },
+        )
+        criados += int(novo)
+    return Response({'importados': criados, 'recebidos': len(linhas), 'origem': 'planilha' if arquivo else 'mock'})
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def avaliar_alcada(request):

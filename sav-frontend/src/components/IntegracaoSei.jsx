@@ -42,11 +42,12 @@ export default function IntegracaoSei({ onOpen }) {
       <div className="card block">
         <h3>Viagens</h3>
         <table className="table">
-          <thead><tr><th>Número</th><th>Roteiro</th><th>Situação</th><th></th></tr></thead>
+          <thead><tr><th>Número</th><th>Processo SEI</th><th>Roteiro</th><th>Situação</th><th></th></tr></thead>
           <tbody>
-            {(viagens || []).slice(0, 8).map((v) => (
+            {(viagens || []).slice(0, 12).map((v) => (
               <tr key={v.id}>
                 <td className="mono"><button className="btn quiet" onClick={() => onOpen?.(v.id)}>{v.numero}</button></td>
+                <td className="mono">{v.sei || '—'}</td>
                 <td>{v.roteiro}</td>
                 <td>{v.status}</td>
                 <td><button className="btn ghost" onClick={() => simular(v.id)}>Simular processo SEI</button></td>

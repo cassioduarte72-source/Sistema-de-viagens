@@ -249,6 +249,21 @@ export default function PrestacaoContas() {
         )}
       </div>
 
+      <div className="card block">
+        <h3>Relatório de viagem e bilhetes</h3>
+        <div className="field" style={{ maxWidth: 280 }}>
+          <label>Número do relatório</label>
+          <input defaultValue={pcv.report_number || ''} className="mono"
+            onBlur={(e) => api.updatePcv(pcv.id, { report_number: e.target.value })} />
+        </div>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+          <input type="checkbox" defaultChecked={!!pcv.report_delivered}
+            onChange={(e) => api.updatePcv(pcv.id, { report_delivered: e.target.checked })} />
+          Relatório de viagem entregue
+        </label>
+        <BilhetesViagem viagemId={pcv.travel_request} />
+      </div>
+
       {editavel && (
         <div className="card block">
           <h3>Somente diárias</h3>
@@ -273,5 +288,30 @@ export default function PrestacaoContas() {
         </div>
       )}
     </>
+  );
+}
+
+function BilhetesViagem({ viagemId }) {
+  const [rts, setRts] = useState([]);
+  useEffect(() => {
+    if (!viagemId) return;
+    api.listarRts().then((lista) => setRts(lista.filter((r) => r.travel_request === viagemId))).catch(() => {});
+  }, [viagemId]);
+  if (!rts.length) return <p className="hint">Nenhum bilhete nesta viagem.</p>;
+  return (
+    <table className="table">
+      <thead><tr><th>Trecho</th><th>Bilhete</th><th>Não utilizado</th></tr></thead>
+      <tbody>
+        {rts.map((r) => (
+          <tr key={r.id}>
+            <td>{r.origin_airport} → {r.destination_airport}</td>
+            <td>{r.ticket_number || r.ticket_status}</td>
+            <td>
+              <input type="checkbox" checked={!!r.unused} onChange={(e) => api.atualizarRt(r.id, { unused: e.target.checked })} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

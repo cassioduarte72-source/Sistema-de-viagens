@@ -141,6 +141,7 @@ class Command(BaseCommand):
         )
 
         # Atividades de pesquisa / Plano de Ação (recria o conjunto fictício)
+        TravelRequest.objects.filter(research_activity__isnull=False).update(research_activity=None)
         BudgetMovement.objects.filter(line__is_example=True).delete()
         BudgetLine.objects.filter(is_example=True).delete()
         ResearchActivity.objects.all().delete()
@@ -300,6 +301,8 @@ class Command(BaseCommand):
             )
             iniciar_fluxo(pendente)
 
+        self._cenario_apresentacao(profiles, veiculo)
+
         self.stdout.write(self.style.SUCCESS('Ambiente de demonstração pronto. Logins (senha: sav@2026):'))
         self.stdout.write('  cassio  -> solicitante (portal Minhas Viagens / wizard)')
         self.stdout.write('  chefe   -> supervisor/aprovador')
@@ -310,3 +313,209 @@ class Command(BaseCommand):
         self.stdout.write(self.style.WARNING(
             'Todos os cadastros deste comando são EXEMPLO (is_example=true ou prefixo [EXEMPLO]).'
         ))
+
+    def _cenario_apresentacao(self, profiles, veiculo):
+        """Cerca de 15 viagens, orçamento consumido, PCV, CNH, frota, SEI e conciliação."""
+        from apps.accountability.models import AccountabilityReport
+        from apps.fleet.models import Driver, VehicleAssignment
+        from apps.travel_requests.sdp_models import (
+            CreditLetter, PassportRequest, PaymentAuthorizationDoc, PaymentRequestDoc,
+            SavedReport, TaxParameter,
+        )
+
+        hoje = date.today()
+        atividades = list(ResearchActivity.objects.order_by('code'))
+        linha = BudgetLine.objects.filter(code='EX-10.25.12.002.00.02.008').first()
+        if linha:
+            linha.amount_consumed = Decimal('5000.00')
+            linha.save(update_fields=['amount_consumed', 'updated_at'])
+            if linha.activity_id:
+                linha.activity.balance = linha.available
+                linha.activity.save(update_fields=['balance', 'updated_at'])
+
+        Driver.objects.filter(cnh_number='00123456789').update(
+            cnh_expiry=hoje + timedelta(days=18),
+        )
+        Driver.objects.get_or_create(
+            cnh_number='00999888777',
+            defaults={
+                'name': '[EXEMPLO] Paulo Ribeiro (CNH vencida)',
+                'cnh_expiry': hoje - timedelta(days=12),
+                'is_example': True,
+            },
+        )
+        for codigo, nome, aliquota in (
+            ('IRRF', 'IRRF', '1.500'), ('INSS', 'INSS', '11.000'), ('ISS', 'ISS', '5.000'),
+        ):
+            TaxParameter.objects.update_or_create(
+                code=codigo, defaults={'name': nome, 'rate': Decimal(aliquota), 'active': True},
+            )
+        for carta in CreditLetter.objects.all():
+            preencher_carta(carta)
+
+        def destino(cidade, uf='', internacional=False, pais='Brasil'):
+            item, _ = Destination.objects.get_or_create(
+                city=cidade,
+                defaults={'state': uf, 'country': pais, 'is_international': internacional},
+            )
+            if internacional and not item.is_international:
+                item.is_international = True
+                item.country = pais
+                item.save(update_fields=['is_international', 'country', 'updated_at'])
+            return item
+
+        def viagem(objetivo, quem, status, saida, volta, valor, **extra):
+            pessoa = profiles[quem]
+            item = TravelRequest.objects.filter(objective=objetivo).first()
+            campos = dict(
+                requester=pessoa, employee_type='EMPLOYEE', cost_type='EMBRAPA_COST',
+                origin_city='Cruz das Almas', origin_state='BA',
+                departure_date=hoje + timedelta(days=saida),
+                return_date=hoje + timedelta(days=volta),
+                objective=objetivo, itinerary=extra.get('roteiro') or objetivo.replace('[EXEMPLO] ', ''),
+                status=status, is_example=True,
+                committed_value=Decimal(valor) if valor else None,
+                commitment_number=extra.get('empenho', ''),
+                sei_process=extra.get('sei', ''),
+                sdp_phase=extra.get('fase', ''),
+                research_activity=extra.get('atividade'),
+                destination=extra.get('destino'),
+                payment_authorization=extra.get('ap', ''),
+            )
+            if item is None:
+                return TravelRequest.objects.create(**campos)
+            for chave, valor_campo in campos.items():
+                setattr(item, chave, valor_campo)
+            item.save()
+            return item
+
+        ativ = lambda i: atividades[i] if atividades else None
+        brasilia = TravelRequest.objects.filter(
+            objective='[EXEMPLO] Reunião técnica em Brasília (viagem de demonstração)',
+        ).first()
+        if brasilia:
+            brasilia.commitment_number = '2026NE000121'
+            brasilia.committed_value = Decimal('2100.00')
+            brasilia.payment_authorization = '2026AP000045'
+            brasilia.sei_process = '21186.001323/2026-15'
+            brasilia.sdp_phase = 'APPROVED'
+            brasilia.research_activity = ativ(0)
+            brasilia.status = 'APPROVED'
+            brasilia.save()
+            rt = brasilia.transport_requests.first()
+            if rt:
+                rt.ticket_status = 'CONFIRMED'
+                rt.status = 'TICKET_CONFIRMED'
+                rt.save(update_fields=['ticket_status', 'status', 'updated_at'])
+
+        planos = [
+            ('[EXEMPLO] Rascunho — coleta em Itabuna', 'cassio', 'DRAFT', 20, 22, None, {}),
+            ('[EXEMPLO] Congresso de fruticultura em Ilhéus', 'cassio', 'APPROVED', 4, 7, '3200.00', {
+                'empenho': '2026NE000188', 'fase': 'APPROVED', 'sei': '21186.001480/2026-91', 'atividade': ativ(1),
+                'destino': destino('Ilhéus', 'BA'), 'roteiro': 'Cruz das Almas — Ilhéus',
+            }),
+            ('[EXEMPLO] Visita ao campo em Valença', 'cassio', 'APPROVED', -20, -16, '960.00', {
+                'fase': 'APPROVED', 'atividade': ativ(2), 'destino': destino('Valença', 'BA'),
+                'roteiro': 'Cruz das Almas — Valença', 'sei': '21186.001102/2026-40',
+            }),
+            ('[EXEMPLO] Curso em Salvador com prestação enviada', 'cassio', 'COMPLETED', -30, -26, '1480.00', {
+                'fase': 'CLOSED', 'atividade': ativ(3), 'destino': destino('Salvador', 'BA'),
+                'roteiro': 'Cruz das Almas — Salvador', 'empenho': '2026NE000090',
+            }),
+            ('[EXEMPLO] Reunião em Feira de Santana já encerrada', 'cassio', 'COMPLETED', -45, -44, '640.00', {
+                'fase': 'CLOSED', 'atividade': ativ(0), 'destino': destino('Feira de Santana', 'BA'),
+            }),
+            ('[EXEMPLO] Missão internacional em Lisboa', 'cassio', 'UNDER_REVIEW', 25, 30, '6400.00', {
+                'fase': 'AWAITING_DE_MAPA', 'sei': '21186.001510/2026-07', 'atividade': ativ(4),
+                'destino': destino('Lisboa', '', True, 'Portugal'),
+                'roteiro': 'Salvador — Lisboa',
+            }),
+            ('[EXEMPLO] Oficina de mandioca em Cruz das Almas', 'cassio', 'APPROVED', -3, -1, '480.00', {
+                'fase': 'APPROVED', 'atividade': ativ(5), 'destino': destino('Cruz das Almas', 'BA'),
+            }),
+            ('[EXEMPLO] Bancada em Petrolina', 'cassio', 'APPROVED', 12, 16, '2800.00', {
+                'fase': 'AWAITING_DIRECTOR', 'atividade': ativ(1), 'destino': destino('Petrolina', 'PE'),
+                'sei': '21186.001201/2026-33',
+            }),
+            ('[EXEMPLO] Viagem recusada — datas indisponíveis', 'cassio', 'REJECTED', 8, 9, None, {
+                'fase': 'NOT_APPROVED', 'destino': destino('Guanambi', 'BA'),
+            }),
+            ('[EXEMPLO] Cancelada pelo solicitante — congresso adiado', 'cassio', 'CANCELLED_REQUESTER', 15, 17, None, {
+                'fase': 'CANCELLED', 'destino': destino('Recife', 'PE'),
+            }),
+            ('[EXEMPLO] Complemento de diárias em Brasília', 'sof', 'APPROVED', -8, -6, '800.00', {
+                'fase': 'APPROVED', 'atividade': ativ(0), 'destino': destino('Brasília', 'DF'),
+                'empenho': '2026NE000200',
+            }),
+            ('[EXEMPLO] Apoio a dia de campo em Conceição do Almeida', 'sil', 'SUBMITTED', 6, 6, '160.00', {
+                'fase': 'AWAITING_APPROVAL', 'atividade': ativ(6) if len(atividades) > 6 else ativ(0),
+                'destino': destino('Conceição do Almeida', 'BA'),
+            }),
+            ('[EXEMPLO] Em análise no SLT — processo de Jequié', 'cassio', 'UNDER_REVIEW', 9, 11, '1100.00', {
+                'fase': 'AWAITING_DOCUMENT', 'sei': '21186.001455/2026-62', 'atividade': ativ(2),
+                'destino': destino('Jequié', 'BA'),
+            }),
+        ]
+        criadas = []
+        for objetivo, quem, status, saida, volta, valor, extra in planos:
+            if quem not in profiles:
+                continue
+            criadas.append(viagem(objetivo, quem, status, saida, volta, valor, **extra))
+
+        por_objetivo = {v.objective: v for v in criadas}
+        def pcv(objetivo, status, adiantamento, numero=''):
+            item = por_objetivo.get(objetivo)
+            if item is None:
+                return
+            relatorio, _ = AccountabilityReport.objects.get_or_create(
+                travel_request=item,
+                defaults={'submitted_by': item.requester, 'status': status},
+            )
+            relatorio.status = status
+            relatorio.advance_received = Decimal(adiantamento)
+            relatorio.report_number = numero
+            relatorio.report_delivered = bool(numero)
+            relatorio.sdp_phase = 'CLOSED_REFUND' if status == 'CLOSED' else 'AWAITING_ATTEST'
+            relatorio.save()
+
+        pcv('[EXEMPLO] Visita ao campo em Valença', 'DRAFT', '960.00')
+        pcv('[EXEMPLO] Curso em Salvador com prestação enviada', 'SUBMITTED', '1480.00', 'RTV-2026-014')
+        pcv('[EXEMPLO] Reunião em Feira de Santana já encerrada', 'CLOSED', '800.00', 'RTV-2026-003')
+
+        frota = por_objetivo.get('[EXEMPLO] Congresso de fruticultura em Ilhéus')
+        motorista = Driver.objects.filter(cnh_number='00123456789').first()
+        if veiculo and frota and not VehicleAssignment.objects.filter(travel_request=frota).exists():
+            VehicleAssignment.objects.create(
+                travel_request=frota, vehicle=veiculo, driver=motorista,
+                notes='[EXEMPLO] Agenda ocupada',
+            )
+        segunda = por_objetivo.get('[EXEMPLO] Bancada em Petrolina')
+        if veiculo and segunda and not VehicleAssignment.objects.filter(travel_request=segunda).exists():
+            VehicleAssignment.objects.create(
+                travel_request=segunda, vehicle=veiculo, notes='[EXEMPLO] Segundo período',
+            )
+
+        lisboa = por_objetivo.get('[EXEMPLO] Missão internacional em Lisboa')
+        if lisboa:
+            PassportRequest.objects.get_or_create(
+                travel_request=lisboa, holder_name='Cassio Duarte Oliveira',
+                defaults={'destination_country': 'Portugal', 'status': 'REQUESTED', 'is_example': True},
+            )
+        if brasilia and not PaymentRequestDoc.objects.filter(status='SUSPENDED').exists():
+            aut = PaymentAuthorizationDoc.objects.create(
+                number=proximo_numero('AUTPAG'), amount=Decimal('400.00'), authorized=True,
+                payment_method='PIX', pix_key_type='EMAIL', pix_key='cassio.exemplo@embrapa.br',
+                pix_holder_name='Cassio Duarte Oliveira', pix_holder_document='39053344705',
+                travel_request=brasilia,
+            )
+            PaymentRequestDoc.objects.create(
+                payment_authorization=aut, amount=Decimal('400.00'), status='SUSPENDED',
+            )
+        SavedReport.objects.get_or_create(
+            name='[EXEMPLO] Diárias por favorecido',
+            defaults={'context': 'SV', 'definition': {'metrica': 'diarias_por_empregado'}, 'is_example': True},
+        )
+        SavedReport.objects.get_or_create(
+            name='[EXEMPLO] Abastecimento por prestação',
+            defaults={'context': 'PCV', 'definition': {'metrica': 'abastecimento_por_pcv'}, 'is_example': True},
+        )

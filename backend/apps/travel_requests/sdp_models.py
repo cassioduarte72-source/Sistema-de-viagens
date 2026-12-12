@@ -349,6 +349,28 @@ class PaymentRequestDoc(DadosPagamento, BaseModel):
         verbose_name = 'Solicitação de pagamento'
 
 
+class PassportRequest(BaseModel):
+    """Pedido de passaporte vinculado à viagem internacional."""
+
+    class Status(models.TextChoices):
+        REQUESTED = 'REQUESTED', 'Solicitado'
+        ISSUED = 'ISSUED', 'Emitido'
+        CANCELLED = 'CANCELLED', 'Cancelado'
+
+    travel_request = models.ForeignKey(
+        'travel_requests.TravelRequest', on_delete=models.CASCADE, related_name='passport_requests',
+    )
+    holder_name = models.CharField(max_length=200, verbose_name='Requerente')
+    cpf = models.CharField(max_length=14, blank=True)
+    destination_country = models.CharField(max_length=80, verbose_name='País')
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.REQUESTED)
+    is_example = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'sdp_passport_requests'
+        verbose_name = 'Pedido de passaporte'
+
+
 class SavedReport(BaseModel):
     """Gerador de relatórios: definição salva por contexto (SV, AV, RT, PCV, Fatura, Solicitação de crédito)."""
     name = models.CharField(max_length=160)

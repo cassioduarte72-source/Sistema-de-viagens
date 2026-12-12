@@ -19,6 +19,11 @@ import Painel from './components/Painel';
 import Passagens from './components/Passagens';
 import ConciliacaoSagu from './components/ConciliacaoSagu';
 import IntegracaoSei from './components/IntegracaoSei';
+import Relatorios from './components/Relatorios';
+import Configuracao from './components/Configuracao';
+import Alcadas from './components/Alcadas';
+import Manutencao from './components/Manutencao';
+import Impressao from './components/Impressao';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -96,6 +101,22 @@ export default function App() {
             <button className={`navlink ${view.name === 'sei' ? 'active' : ''}`}
               onClick={() => setView({ name: 'sei' })}>Integração SEI</button>
           )}
+          {['FINANCE', 'ADMIN', 'DIRECTOR', 'SIL', 'SUPERVISOR'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'relatorios' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'relatorios' })}>Relatórios</button>
+          )}
+          {['ADMIN', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'configuracao' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'configuracao' })}>Configuração</button>
+          )}
+          {['ADMIN', 'FINANCE', 'DIRECTOR'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'alcadas' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'alcadas' })}>Alçadas</button>
+          )}
+          {['SIL', 'ADMIN', 'CHADM', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'manutencao' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'manutencao' })}>Manutenção</button>
+          )}
         </nav>
         <div className="spacer" />
         <div className="userbox">
@@ -145,6 +166,15 @@ export default function App() {
         {view.name === 'conciliacao' && <ConciliacaoSagu />}
         {view.name === 'sei' && (
           <IntegracaoSei onOpen={(id) => setView({ name: 'detail', id, from: 'sei' })} />
+        )}
+        {view.name === 'relatorios' && (
+          <Relatorios onImpressao={(tipo) => setView({ name: 'impressao', tipo })} />
+        )}
+        {view.name === 'configuracao' && <Configuracao />}
+        {view.name === 'alcadas' && <Alcadas />}
+        {view.name === 'manutencao' && <Manutencao />}
+        {view.name === 'impressao' && (
+          <Impressao tipo={view.tipo} onBack={() => setView({ name: 'relatorios' })} />
         )}
         {view.name === 'detail' && (
           <TripDetail tripId={view.id} user={user}

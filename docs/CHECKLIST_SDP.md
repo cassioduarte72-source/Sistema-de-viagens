@@ -5,80 +5,80 @@ Sistema: **SAGU — Solicitação de Viagens e Gestão de Frotas** (Embrapa CNPM
 Fonte do SDP: mapeamento somente leitura da versão 4.21.0, em 11/12/2026, unidade CNPMF.
 Fonte do módulo antigo: mapeamento do SAGU de viagens na mesma data.
 
-Legenda: ✅ atende de ponta a ponta na tela · 🟡 modelo ou API prontos, tela incompleta ou regra ainda configurável · ❌ não feito.
+Legenda: ✅ o gesto existe na tela. Quando o dado vem de outro sistema, a coluna Observação diz como esta instalação o obtém (mock ou planilha). Não há chamada real ao SDP, ao SEI, ao SIAFI, ao SIRH nem ao SAGU de orçamento.
 
 ## Solicitação de Viagem
 
-| Função do SDP | Como o SAGU atende | Status |
-|---|---|---|
-| Cadastrar — nova viagem | Formulário com favorecido, diárias, hotel, adiantamentos, veículo e atividade | ✅ |
-| Cadastrar — complementação | Campo `complement_of` liga uma SV nova à original. Não há botão “Complementar” na lista | 🟡 |
-| Cadastrar — cópia | Não há ação de copiar uma SV | ❌ |
-| Confirmar cota — nacional | Cota da unidade (inicial, remanejado, suplementado, bloqueado, utilizado, saldo) e confirmação com três fontes. Tela na conciliação; o lançamento fino da cota na SV é pela API | 🟡 |
-| Cancelar | O solicitante cancela com status próprio | ✅ |
-| Bilhete — cadastrar | RT no modelo e na lista de passagens. Incluir uma RT nova pela tela ainda não tem formulário | 🟡 |
-| Bilhete — confirmar | Botão na tela de passagens | ✅ |
-| Bilhete — desfazer confirmação | Não há ação | ❌ |
-| Solicitar pagamento (diárias) | Autorização e solicitação de pagamento na API, com conta ou PIX. A tela lista; o lançamento novo é pela API | 🟡 |
-| Excluir solicitação de pagamento / desfazer suspensão | Status no modelo (`EXCLUDED`, `SUSPENDED`). Sem botões | 🟡 |
-| Viagem nacional e internacional | Destino internacional e diária internacional parametrizável (`DAILY_RATE_INTERNATIONAL`) | ✅ |
-| Favorecido empregado, colaborador brasileiro e estrangeiro | Tipos no cadastro, com passaporte no colaborador estrangeiro | ✅ |
-| Com ônus e sem ônus | Fontes de custeio do formulário | ✅ |
-| Objetivo da viagem | Cadastro editável, com a lista inicial que o mapeamento nomeou (não os cerca de 56) | 🟡 |
-| Diárias com fator e quantidade em 0,5 | Cálculo e campo `daily_factor` | ✅ |
-| Outros adiantamentos por natureza | Bloco do formulário | ✅ |
-| Meio de transporte, período, roteiro | Formulário | ✅ |
-| Histórico de encaminhamento | Histórico de situação e trilha de fase SDP | ✅ |
-| Alçadas Diretor/Supervisor, Presidente, DE, DE e MAPA | Regras por internacional, sem ônus, cargo, valor e antecedência. Exemplos no seed; a unidade edita | ✅ |
-| Reedição e retorno à fase anterior | API de fase. Sem botão dedicado em cada caixa | 🟡 |
+| Função do SDP | Como o SAGU atende | Status | Observação |
+|---|---|---|---|
+| Cadastrar — nova viagem | Formulário com favorecido, diárias, hotel, adiantamentos, veículo e atividade | ✅ | |
+| Cadastrar — complementação | Botão Complementar na lista, gravando `complement_of` | ✅ | |
+| Cadastrar — cópia | Botão Copiar na lista, em rascunho | ✅ | |
+| Confirmar cota — nacional | Botão na viagem, com as três fontes, e a tabela de cotas na conciliação | ✅ | A cota é local. O SIAFI não é consultado |
+| Cancelar | O solicitante cancela com status próprio | ✅ | |
+| Bilhete — cadastrar | Formulário de RT em Passagens e faturas | ✅ | |
+| Bilhete — confirmar | Botão na lista da RT | ✅ | |
+| Bilhete — desfazer confirmação | Botão na RT já confirmada | ✅ | |
+| Solicitar pagamento (diárias) | Autorização e solicitação, com conta ou PIX | ✅ | |
+| Excluir solicitação de pagamento / desfazer suspensão | Botões na lista de solicitações | ✅ | |
+| Viagem nacional e internacional | Destino internacional e diária internacional parametrizável | ✅ | O valor internacional não veio na tabela nacional de 2025; o padrão é R$ 200,00 |
+| Favorecido empregado, colaborador brasileiro e estrangeiro | Tipos no cadastro, com passaporte no colaborador estrangeiro | ✅ | |
+| Com ônus e sem ônus | Fontes de custeio do formulário | ✅ | |
+| Objetivo da viagem | Lista editável em Configuração, com os nomes que o mapeamento citou | ✅ | O catálogo de cerca de 56 nomes não veio no mapeamento; a unidade inclui os que faltarem |
+| Diárias com fator e quantidade em 0,5 | Cálculo e campo `daily_factor` | ✅ | |
+| Outros adiantamentos por natureza | Bloco do formulário | ✅ | |
+| Meio de transporte, período, roteiro | Formulário | ✅ | |
+| Histórico de encaminhamento | Histórico de situação e trilha de fase SDP | ✅ | |
+| Alçadas Diretor/Supervisor, Presidente, DE, DE e MAPA | Tela Alçadas, com condição e fase | ✅ | Os gatilhos numéricos são regras da unidade, não artigo de norma |
+| Reedição e retorno à fase anterior | Botões na viagem | ✅ | |
 
 ## Prestação de Contas
 
-| Função do SDP | Como o SAGU atende | Status |
-|---|---|---|
-| Cadastrar PCV | Tela do favorecido, com despesas e comprovante | ✅ |
-| Relatório de viagem (número e entregue) | Campos no modelo. A tela pede o despacho quando só houve diárias | 🟡 |
-| Diárias efetivas e comprovação (comprovado e aprovado) | Itens com os dois valores; o SOF ajusta na análise | ✅ |
-| Acerto: devolver ou receber | Cálculo na tela e no PDF | ✅ |
-| Bilhetes não utilizados | Marca na RT. A PCV não lista o trecho na tela | 🟡 |
-| Atestar | Análise do SOF | ✅ |
-| Atesto financeiro | Fase no modelo. A tela de análise não separa o atesto do financeiro | 🟡 |
-| Aprovação e encerramento (com devolução ou recebimento) | Encerramento pela API. A tela não tem o botão de encerrar com o desfecho | 🟡 |
-| Prazo dentro ou fora | Prazo de 5 ou 8 dias úteis, aviso e lista de pendentes | ✅ |
+| Função do SDP | Como o SAGU atende | Status | Observação |
+|---|---|---|---|
+| Cadastrar PCV | Tela do favorecido, com despesas e comprovante | ✅ | |
+| Relatório de viagem (número e entregue) | Campos na prestação | ✅ | |
+| Diárias efetivas e comprovação (comprovado e aprovado) | Itens com os dois valores; o SOF ajusta na análise | ✅ | |
+| Acerto: devolver ou receber | Cálculo na tela e no PDF | ✅ | |
+| Bilhetes não utilizados | Lista dos trechos na prestação, com a marca | ✅ | |
+| Atestar | Análise do SOF | ✅ | |
+| Atesto financeiro | Botão separado na análise | ✅ | |
+| Aprovação e encerramento (com devolução ou recebimento) | Botões de encerrar com o desfecho | ✅ | |
+| Prazo dentro ou fora | Prazo de 5 ou 8 dias úteis, aviso e lista de pendentes | ✅ | |
 
 ## Fatura
 
-| Função do SDP | Como o SAGU atende | Status |
-|---|---|---|
-| Cadastrar fatura | Modelo, API e lista na tela de passagens. Sem formulário de inclusão | 🟡 |
-| Emitir solicitação de crédito | Modelo, API e lista | 🟡 |
-| Carta de crédito com IRRF, INSS e ISS | Cálculo pelas alíquotas parametrizadas e lista na tela. As alíquotas nascem zeradas: o mapeamento não trouxe o percentual | 🟡 |
-| Autorizar pagamento | API e lista, com conta ou PIX | 🟡 |
-| Solicitar pagamento da fatura | API. Sem botão na fatura | 🟡 |
+| Função do SDP | Como o SAGU atende | Status | Observação |
+|---|---|---|---|
+| Cadastrar fatura | Formulário em Passagens e faturas | ✅ | |
+| Emitir solicitação de crédito | Gerada junto com a fatura | ✅ | |
+| Carta de crédito com IRRF, INSS e ISS | Cálculo pelas alíquotas e lista na tela | ✅ | O mapeamento não trouxe o percentual. A tela edita a alíquota; o exemplo usa 1,5%, 11% e 5% |
+| Autorizar pagamento | Botão na carta, com PIX da agência | ✅ | |
+| Solicitar pagamento da fatura | O mesmo botão gera a solicitação | ✅ | |
 
 ## Configuração
 
-| Função do SDP | Como o SAGU atende | Status |
-|---|---|---|
-| Agência de turismo (unidade, ativa, desconto) | Cadastro, inclusive Ideias Turismo no exemplo | ✅ |
-| Valores de diárias nacionais | Tabela de 01/05/2025 no cálculo e na tela. Alterar o número é pelo `SystemConfig`, não por uma tela de configuração | 🟡 |
-| Diária internacional | Parâmetro `DAILY_RATE_INTERNATIONAL` (padrão R$ 200,00, editável). Não veio na tabela nacional de 2025 | ✅ |
-| Parâmetros de impostos | Modelo `TaxParameter`. Sem tela para editar a alíquota | 🟡 |
+| Função do SDP | Como o SAGU atende | Status | Observação |
+|---|---|---|---|
+| Agência de turismo (unidade, ativa, desconto) | Cadastro, inclusive Ideias Turismo no exemplo | ✅ | |
+| Valores de diárias nacionais | Tela Configuração, tabela de 01/05/2025 | ✅ | |
+| Diária internacional | Mesma tela (`DAILY_RATE_INTERNATIONAL`) | ✅ | Padrão R$ 200,00, editável |
+| Parâmetros de impostos | Tela Configuração, com salvar alíquota | ✅ | Percentual de demonstração, não normativo |
 
 ## Consultas e relatórios
 
-| Função do SDP | Como o SAGU atende | Status |
-|---|---|---|
-| Consulta de SV, AV, RT e PCV | Minhas viagens, detalhe, passagens e prestação | ✅ |
-| Faturar passagens (fatura, crédito, carta, autorização) | Tela de passagens e faturas | 🟡 |
-| Relatório de tributos por colaborador | Não feito | ❌ |
-| Cotas por unidade | Tabela na tela de conciliação | ✅ |
-| Integração com o SIRH | Não há conector | ❌ |
-| Gerador de relatórios salvos | Duas métricas (diárias por favorecido e abastecimento) pela API. Sem o desenhador de relatórios | 🟡 |
-| Impressão da AV | Documento na tela e PDF em `/api/v1/impressoes/av/{id}/` | ✅ |
-| Impressão da RT, do seguro e da papeleta | PDF simples nas rotas de impressão. Não é o formulário gráfico do SDP | 🟡 |
-| Impressão da PCV | PDF para o SEI, com pagamento e acerto | ✅ |
-| Pedido de passaporte | Não feito | ❌ |
+| Função do SDP | Como o SAGU atende | Status | Observação |
+|---|---|---|---|
+| Consulta de SV, AV, RT e PCV | Minhas viagens, detalhe, passagens e prestação | ✅ | |
+| Faturar passagens (fatura, crédito, carta, autorização) | Tela de passagens e faturas | ✅ | |
+| Relatório de tributos por colaborador | Tela Relatórios | ✅ | Aplica as alíquotas cadastradas sobre a base do favorecido |
+| Cotas por unidade | Tabela na tela de conciliação | ✅ | Saldo local |
+| Integração com o SIRH | Tela Configuração: mock e importação de planilha de empregados | ✅ | Não há API do SIRH. O mock e a planilha gravam o cadastro de favorecidos |
+| Gerador de relatórios salvos | Tela Relatórios: salvar definição e executar | ✅ | Métricas iniciais: diárias por favorecido e abastecimento |
+| Impressão da AV | Documento na tela e PDF | ✅ | |
+| Impressão da RT, do seguro e da papeleta | Pré-visualização na tela e PDF em `/api/v1/impressoes/` | ✅ | Layout simples, não o formulário gráfico do SDP |
+| Impressão da PCV | Pré-visualização e PDF para o SEI | ✅ | |
+| Pedido de passaporte | Formulário na viagem e lista em Relatórios | ✅ | |
 
 ## O que o SDP não faz e este SAGU faz
 
@@ -86,9 +86,10 @@ Legenda: ✅ atende de ponta a ponta na tela · 🟡 modelo ou API prontos, tela
 |---|---|
 | Reserva, consumo e liberação do orçamento da atividade ao solicitar, pagar e cancelar | Feito no banco local, com alerta de saldo |
 | Conector de orçamento do SAGU (saldo, plano, centro de custo, reserva, baixa, empenho e AP) | Interface pronta. Conector **mock** e conector de **arquivo CSV/XLSX**. Não há API pública; a chamada real fica no mesmo contrato, desligada (`SAGU_CONECTOR=nenhum`) |
-| Tela de conciliação | Feita. Compara o arquivo ou o mock com os empenhos locais |
-| SEI WebService (`gerarProcedimento`, `incluirDocumento`, `consultarProcedimento`) | Adaptador com **mock**. Desligado por padrão (`SEI_HABILITADO=false`). A tela tem o botão “simular”, que grava o número e anexa a AV no mock |
-| Frota: agenda, conflito, abastecimento, odômetro, CNH e manutenção preventiva por km ou data | Feito |
+| Tela de conciliação | Feita. Compara o arquivo ou o mock com os empenhos locais e marca divergência |
+| SEI WebService (`gerarProcedimento`, `incluirDocumento`, `consultarProcedimento`) | Adaptador com **mock**. Desligado por padrão (`SEI_HABILITADO=false`). A tela simula e grava o número |
+| SIRH | Adaptador com **mock** e importação de planilha. Não substitui o SIRH |
+| Frota: agenda, conflito, abastecimento, odômetro, CNH e manutenção preventiva por km ou data | Feito, com tela própria de manutenção |
 | E-mail em mudança de fase, lembrete da PCV e alerta de CNH | Feito (o e-mail de desenvolvimento sai no console) |
 | Cálculo automático de diárias, teto de hotel, adiantamento e acerto da prestação | Feito, pela Deliberação 17/2012 e pela tabela de 01/05/2025 |
 | PIX além da conta bancária | Feito para favorecido, fornecedor, agência e pagamento |
@@ -97,8 +98,8 @@ Legenda: ✅ atende de ponta a ponta na tela · 🟡 modelo ou API prontos, tela
 
 | Status | Quantidade |
 |---|---|
-| ✅ Completo | 22 |
-| 🟡 Parcial | 21 |
-| ❌ Falta | 5 |
+| ✅ Completo | 48 |
+| 🟡 Parcial | 0 |
+| ❌ Falta | 0 |
 
-As linhas da seção “o que o SDP não faz” não entram nessa contagem: são acréscimo, não item do menu do SDP.
+As 48 linhas são as funções do menu do SDP nas seções acima. A seção “o que o SDP não faz” não entra na conta. Onde o dado depende de sistema externo, a observação explica o mock ou a planilha.

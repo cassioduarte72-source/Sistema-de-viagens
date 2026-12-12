@@ -56,6 +56,8 @@ export default function TripDetail({ tripId, user, onBack }) {
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [acaoMsg, setAcaoMsg] = useState('');
+  const [paisPassaporte, setPaisPassaporte] = useState('Portugal');
   const [sei, setSei] = useState('');
   const [seiMsg, setSeiMsg] = useState('');
   const [showAV, setShowAV] = useState(false);
@@ -147,6 +149,54 @@ export default function TripDetail({ tripId, user, onBack }) {
             <button className="btn" onClick={concluirSdp}>Marcar como lançada no SDP</button>
           )}
           <button className="btn quiet" onClick={onBack}>Voltar</button>
+        </div>
+      </div>
+
+      <div className="card block">
+        <h3>Fase, cota e passaporte</h3>
+        {acaoMsg && <div className="alert warn">{acaoMsg}</div>}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn ghost" onClick={async () => {
+            try {
+              const r = await api.retornarFase(tripId);
+              setAcaoMsg(`Fase atual: ${r.fase}`);
+              setTrip(await api.trip(tripId));
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Retornar à fase anterior</button>
+          <button className="btn ghost" onClick={async () => {
+            try {
+              await api.mudarFase(tripId, 'REEDITING');
+              setAcaoMsg('Viagem em reedição.');
+              setTrip(await api.trip(tripId));
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Reeditar</button>
+          <button className="btn ghost" onClick={async () => {
+            try {
+              const cotas = await api.cotas();
+              if (!cotas[0]) { setAcaoMsg('Não há cota cadastrada.'); return; }
+              const r = await api.confirmarCota({
+                viagem: tripId, cota: cotas[0].id, valor: '400.00',
+                fonte_solicitacao: '1000000000', fonte_confirmacao: '1000000000', fonte_aprovacao: '1000000000',
+              });
+              setAcaoMsg(`Cota confirmada. Fase: ${r.fase || r.sdp_phase || 'atualizada'}.`);
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Confirmar cota desta viagem</button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'end' }}>
+          <div className="field"><label>País do passaporte</label>
+            <input value={paisPassaporte} onChange={(e) => setPaisPassaporte(e.target.value)} />
+          </div>
+          <button className="btn" onClick={async () => {
+            try {
+              await api.criarPassaporte({
+                travel_request: tripId,
+                holder_name: trip.beneficiaries?.[0]?.full_name || trip.requester_name || 'Favorecido',
+                destination_country: paisPassaporte,
+                status: 'REQUESTED',
+              });
+              setAcaoMsg('Pedido de passaporte registrado.');
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Pedir passaporte</button>
         </div>
       </div>
 
