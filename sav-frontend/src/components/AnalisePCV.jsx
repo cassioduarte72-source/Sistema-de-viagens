@@ -175,6 +175,18 @@ export default function AnalisePCV() {
             <button className="btn danger" disabled={busy} onClick={() => decidir('RETURNED')}>
               Retornar para a fase anterior
             </button>
+            <button className="btn ghost" disabled={busy} onClick={async () => {
+              try { await api.atestoFinanceiro(pcv.id); await recarregar(); }
+              catch (e) { setError(firstError(e)); }
+            }}>Atesto financeiro</button>
+            <button className="btn ghost" disabled={busy} onClick={async () => {
+              try { await api.encerrarPcv(pcv.id, 'devolver'); await recarregar(); }
+              catch (e) { setError(firstError(e)); }
+            }}>Encerrar com devolução</button>
+            <button className="btn ghost" disabled={busy} onClick={async () => {
+              try { await api.encerrarPcv(pcv.id, 'receber'); await recarregar(); }
+              catch (e) { setError(firstError(e)); }
+            }}>Encerrar com recebimento</button>
           </div>
         </div>
       </div>

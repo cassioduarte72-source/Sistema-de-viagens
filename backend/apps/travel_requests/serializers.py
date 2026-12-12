@@ -133,18 +133,38 @@ class TravelRequestDetailSerializer(serializers.ModelSerializer):
                 {'sponsor': 'Selecione o patrocinador que custeará a viagem.'}
             )
 
-        # Regra 5: justificativa obrigatória para viagens solicitadas com menos
-        # de N dias de antecedência (padrão: 15 dias) — vale para qualquer viagem
+        # Deliberação 17/2012, item 2: passagem aérea com menos de 10 dias.
+        # Item 4: início em sexta, sábado ou feriado, ou término em domingo,
+        # segunda ou feriado.
         if departure:
-            just_days = int(SystemConfig.get_value('JUSTIFICATION_ADVANCE_DAYS', '15'))
-            if (departure - date.today()).days < just_days:
-                if not (data.get('exceptionality_justification') or '').strip():
-                    raise serializers.ValidationError({
-                        'exceptionality_justification': (
-                            f'Viagens solicitadas com menos de {just_days} dias de '
-                            f'antecedência exigem justificativa.'
-                        )
-                    })
+            from core.prazos import feriados_configurados
+            justificativa = (data.get('exceptionality_justification') or '').strip()
+            aerea = (
+                data.get('trip_type') == 'AIR'
+                or data.get('transport_means') in ('AIR', 'AIR_ROAD')
+                or data.get('needs_flights')
+            )
+            minimo_aereo = int(SystemConfig.get_value('MIN_AIR_ADVANCE_DAYS', '10'))
+            if aerea and (departure - date.today()).days < minimo_aereo and not justificativa:
+                raise serializers.ValidationError({
+                    'exceptionality_justification': (
+                        f'Passagem aérea com menos de {minimo_aereo} dias de '
+                        f'antecedência exige justificativa (Deliberação 17/2012, item 2).'
+                    )
+                })
+            feriados = feriados_configurados({departure.year, (return_date or departure).year})
+            inicio_excepcional = departure.weekday() in (4, 5) or departure in feriados
+            fim_excepcional = bool(
+                return_date and (return_date.weekday() in (6, 0) or return_date in feriados)
+            )
+            if (inicio_excepcional or fim_excepcional) and not justificativa:
+                raise serializers.ValidationError({
+                    'exceptionality_justification': (
+                        'Viagem que começa em sexta, sábado ou feriado, ou termina '
+                        'em domingo, segunda ou feriado, exige justificativa '
+                        '(Deliberação 17/2012, item 4).'
+                    )
+                })
 
         # Regra 4: quantidade de diárias obrigatória se solicitadas
         if needs_daily and not daily_qty:
@@ -262,12 +282,32 @@ class BudgetAllocationSerializer(serializers.ModelSerializer):
 
 
 class ResearchActivitySerializer(serializers.ModelSerializer):
+    orcamento = serializers.SerializerMethodField()
+
     class Meta:
         model = ResearchActivity
         fields = [
             'id', 'code', 'description', 'responsible',
-            'start_date', 'end_date', 'balance',
+            'start_date', 'end_date', 'balance', 'is_example', 'orcamento',
         ]
+
+    def get_orcamento(self, obj):
+        linha = obj.budget_lines.filter(active=True).order_by('code').first()
+        if linha is None:
+            return None
+        return {
+            'codigo': linha.code,
+            'disponivel': str(linha.available),
+            'autorizado': str(linha.authorized_amount),
+            'reservado': str(linha.amount_reserved),
+            'consumido': str(linha.amount_consumed),
+            'fonte': linha.funding_source,
+            'centro_custo': linha.cost_center,
+            'plano_acao': linha.action_plan,
+            'unidade_executora': linha.executing_unit,
+            'alerta': linha.em_alerta,
+            'exemplo': linha.is_example,
+        }
 
 
 class TravelBeneficiarySerializer(serializers.ModelSerializer):
@@ -313,7 +353,27 @@ class TravelBeneficiarySerializer(serializers.ModelSerializer):
                         f'de contas pendente. Regularize antes de solicitar nova viagem.'
                     )
                 })
-        return data
+        self._validar_diaria_embrapa(data)
+        from apps.users.serializers import validar_pix
+        return validar_pix(self, data)
+
+    def _validar_diaria_embrapa(self, data):
+        """Tabela de 01/05/2025 e teto de hospedagem. Linha incompleta (sem valor) passa."""
+        from .calculos import TetoEstourado, classe_localidade, pernoites, validar_hotel, valor_diaria
+        taxa = data.get('daily_rate')
+        hotel = data.get('hotel_value') or 0
+        if not taxa and not hotel:
+            return
+        categoria = data.get('rate_category') or 'I'
+        classe = classe_localidade(data.get('city') or '', '')
+        inicio, fim = data.get('start_date'), data.get('end_date')
+        try:
+            if taxa:
+                valor_diaria(categoria, classe, taxa)
+            if inicio and fim:
+                validar_hotel(hotel, classe, pernoites(inicio, fim))
+        except TetoEstourado as exc:
+            raise serializers.ValidationError({'daily_rate': str(exc)})
 
 
 class StatusChangeSerializer(serializers.ModelSerializer):

@@ -1,7 +1,51 @@
 from django.contrib import admin
 from .models import (
     TravelRequest, TravelAuthorization, Destination, ResearchActivity, TravelAdvance,
+    ApprovalRoute, ApprovalRouteStep, BudgetLine, BudgetMovement, IntegrationSlot,
+    ResearchProject, Sponsor,
 )
+
+
+class ApprovalRouteStepInline(admin.TabularInline):
+    model = ApprovalRouteStep
+    extra = 0
+
+
+@admin.register(ApprovalRoute)
+class ApprovalRouteAdmin(admin.ModelAdmin):
+    list_display = ('code', 'name', 'is_default', 'active')
+    inlines = [ApprovalRouteStepInline]
+
+
+@admin.register(BudgetLine)
+class BudgetLineAdmin(admin.ModelAdmin):
+    list_display = (
+        'code', 'funding_source', 'cost_center', 'authorized_amount',
+        'amount_reserved', 'amount_consumed', 'is_example', 'active',
+    )
+    list_filter = ('is_example', 'active', 'fiscal_year')
+
+
+@admin.register(BudgetMovement)
+class BudgetMovementAdmin(admin.ModelAdmin):
+    list_display = ('line', 'travel_request', 'kind', 'amount', 'created_at')
+    list_filter = ('kind',)
+
+
+@admin.register(IntegrationSlot)
+class IntegrationSlotAdmin(admin.ModelAdmin):
+    list_display = ('travel_request', 'system', 'kind', 'value')
+    list_filter = ('system', 'kind')
+
+
+@admin.register(ResearchProject)
+class ResearchProjectAdmin(admin.ModelAdmin):
+    list_display = ('number', 'name', 'responsible', 'is_external', 'start_date', 'end_date', 'is_example')
+
+
+@admin.register(Sponsor)
+class SponsorAdmin(admin.ModelAdmin):
+    list_display = ('name', 'document', 'active', 'is_example')
 
 
 @admin.register(ResearchActivity)

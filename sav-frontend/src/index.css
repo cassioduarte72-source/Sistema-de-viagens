@@ -261,6 +261,15 @@ button { font-family: inherit; cursor: pointer; }
 .sdp-ac-item:hover { background: #eaf4f8; }
 .sdp-ac-item span { color: #667; font-size: 11.5px; }
 
+/* Grade da agenda da frota (um dia por coluna) */
+.agenda { width: 100%; border-collapse: collapse; font-size: 12px; }
+.agenda th, .agenda td { border: 1px solid var(--palha); padding: 4px 6px; text-align: center; }
+.agenda th { background: var(--verde-claro); font-weight: 600; }
+.agenda td.recurso { text-align: left; white-space: nowrap; font-weight: 600; }
+.agenda td.ocupado { background: #dbeafe; color: #1e3a5f; }
+.agenda td.alerta { background: var(--manga-claro); }
+.badge-exemplo { font-size: 11px; color: var(--manga); font-weight: 600; }
+
 /* Impressão da Autorização de Viagem (AV): esconde tudo, mostra só o documento */
 @media print {
   body * { visibility: hidden; }

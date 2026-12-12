@@ -30,13 +30,28 @@ class WizardTestBase(TestCase):
         self.client_api.credentials(HTTP_AUTHORIZATION=f"Bearer {r.json()['access']}")
 
     def payload(self, **extra):
-        dep = date.today() + timedelta(days=extra.pop('days_ahead', 30))
+        from core.prazos import feriados_configurados
+        minimo = extra.pop('days_ahead', 30)
+        dep = date.today() + timedelta(days=minimo)
+        feriados = feriados_configurados({dep.year, dep.year + 1})
+        for _ in range(40):
+            ret = dep + timedelta(days=2)
+            estavel = (
+                (dep - date.today()).days >= minimo
+                and dep.weekday() not in (4, 5) and dep not in feriados
+                and ret.weekday() not in (6, 0) and ret not in feriados
+            )
+            if estavel:
+                break
+            dep += timedelta(days=1)
+        else:
+            ret = dep + timedelta(days=2)
         base = {
             'cost_type': 'EMBRAPA_COST',
             'origin_city': 'Cruz das Almas', 'origin_state': 'BA',
             'destination': str(self.dest.id),
             'departure_date': dep.isoformat(),
-            'return_date': (dep + timedelta(days=2)).isoformat(),
+            'return_date': ret.isoformat(),
             'objective': 'Teste',
         }
         base.update(extra)
@@ -44,22 +59,22 @@ class WizardTestBase(TestCase):
 
 
 class TestAirExceptionality(WizardTestBase):
-    """Viagem com < 15 dias de antecedência exige justificativa (qualquer meio)."""
+    """Item 2: passagem aérea com menos de 10 dias. Item 4: fim de semana e feriado."""
 
     def test_short_notice_requires_justification(self):
         r = self.client_api.post(
             '/api/v1/travel-requests/',
-            self.payload(trip_type='AIR', days_ahead=10),
+            self.payload(trip_type='AIR', days_ahead=4),
             format='json',
         )
-        assert r.status_code == 400
+        assert r.status_code == 400, r.content
         assert 'exceptionality_justification' in r.json()
 
     def test_short_notice_with_justification_ok(self):
         r = self.client_api.post(
             '/api/v1/travel-requests/',
             self.payload(
-                trip_type='AIR', days_ahead=10,
+                trip_type='AIR', days_ahead=4,
                 exceptionality_justification='Convocação extraordinária do MAPA.',
             ),
             format='json',
@@ -74,15 +89,14 @@ class TestAirExceptionality(WizardTestBase):
         )
         assert r.status_code == 201, r.content
 
-    def test_ground_trip_short_notice_also_requires_justification(self):
-        """Nova regra (15 dias) vale para qualquer meio, inclusive terrestre."""
+    def test_ground_trip_short_notice_does_not_require_justification(self):
+        """O item 2 vale para bilhete aéreo. Viagem terrestre curta, em dia comum, segue."""
         r = self.client_api.post(
             '/api/v1/travel-requests/',
-            self.payload(trip_type='EMBRAPA_NO_SLT', days_ahead=10),
+            self.payload(trip_type='EMBRAPA_NO_SLT', days_ahead=4),
             format='json',
         )
-        assert r.status_code == 400
-        assert 'exceptionality_justification' in r.json()
+        assert r.status_code == 201, r.content
 
 
 class TestCostSourceRules(WizardTestBase):

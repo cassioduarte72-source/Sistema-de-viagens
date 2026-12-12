@@ -56,6 +56,8 @@ export default function TripDetail({ tripId, user, onBack }) {
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [acaoMsg, setAcaoMsg] = useState('');
+  const [paisPassaporte, setPaisPassaporte] = useState('Portugal');
   const [sei, setSei] = useState('');
   const [seiMsg, setSeiMsg] = useState('');
   const [showAV, setShowAV] = useState(false);
@@ -147,6 +149,54 @@ export default function TripDetail({ tripId, user, onBack }) {
             <button className="btn" onClick={concluirSdp}>Marcar como lançada no SDP</button>
           )}
           <button className="btn quiet" onClick={onBack}>Voltar</button>
+        </div>
+      </div>
+
+      <div className="card block">
+        <h3>Fase, cota e passaporte</h3>
+        {acaoMsg && <div className="alert warn">{acaoMsg}</div>}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn ghost" onClick={async () => {
+            try {
+              const r = await api.retornarFase(tripId);
+              setAcaoMsg(`Fase atual: ${r.fase}`);
+              setTrip(await api.trip(tripId));
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Retornar à fase anterior</button>
+          <button className="btn ghost" onClick={async () => {
+            try {
+              await api.mudarFase(tripId, 'REEDITING');
+              setAcaoMsg('Viagem em reedição.');
+              setTrip(await api.trip(tripId));
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Reeditar</button>
+          <button className="btn ghost" onClick={async () => {
+            try {
+              const cotas = await api.cotas();
+              if (!cotas[0]) { setAcaoMsg('Não há cota cadastrada.'); return; }
+              const r = await api.confirmarCota({
+                viagem: tripId, cota: cotas[0].id, valor: '400.00',
+                fonte_solicitacao: '1000000000', fonte_confirmacao: '1000000000', fonte_aprovacao: '1000000000',
+              });
+              setAcaoMsg(`Cota confirmada. Fase: ${r.fase || r.sdp_phase || 'atualizada'}.`);
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Confirmar cota desta viagem</button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'end' }}>
+          <div className="field"><label>País do passaporte</label>
+            <input value={paisPassaporte} onChange={(e) => setPaisPassaporte(e.target.value)} />
+          </div>
+          <button className="btn" onClick={async () => {
+            try {
+              await api.criarPassaporte({
+                travel_request: tripId,
+                holder_name: trip.beneficiaries?.[0]?.full_name || trip.requester_name || 'Favorecido',
+                destination_country: paisPassaporte,
+                status: 'REQUESTED',
+              });
+              setAcaoMsg('Pedido de passaporte registrado.');
+            } catch (e) { setAcaoMsg(firstError(e)); }
+          }}>Pedir passaporte</button>
         </div>
       </div>
 
@@ -250,15 +300,21 @@ export default function TripDetail({ tripId, user, onBack }) {
           {trip.beneficiaries.length > 0 && (
             <table className="table">
               <thead>
-                <tr><th>Nome</th><th>Período</th><th>Diárias</th><th>Hotel</th><th>Total</th><th>SEI</th></tr>
+                <tr><th>Nome</th><th>Período</th><th>Diárias</th><th>Hotel</th><th>Adicionais</th><th>Desloc.</th><th>Total</th><th>SEI</th></tr>
               </thead>
               <tbody>
                 {trip.beneficiaries.map((b) => (
                   <tr key={b.id}>
-                    <td>{b.full_name}</td>
+                    <td>{b.full_name}{b.is_driver ? ' · motorista' : ''}
+                      <div className="hint">{b.payment_method === 'PIX'
+                        ? `PIX ${b.pix_key_type}: ${b.pix_key}`
+                        : 'Conta bancária'}</div>
+                    </td>
                     <td className="mono">{fmt(b.start_date)} – {fmt(b.end_date)}</td>
                     <td className="mono">{b.daily_quantity} × {money(b.daily_rate)}</td>
                     <td className="mono">{money(b.hotel_value)}</td>
+                    <td className="mono">{money(b.additional_value)}</td>
+                    <td className="mono">{money(b.displacement_additional)}</td>
                     <td className="mono"><strong>{money(b.total_value)}</strong></td>
                     <td className="mono">{b.sei_process || '—'}</td>
                   </tr>
@@ -268,6 +324,65 @@ export default function TripDetail({ tripId, user, onBack }) {
           )}
           <div className="total-bar">Total geral <strong>{money(trip.total_beneficiaries_value)}</strong></div>
         </div>
+
+        <div className="card block">
+          <h3>Finalização (horários reais e odômetro)</h3>
+          <p className="hint">
+            Saída real: {trip.actual_departure_at ? new Date(trip.actual_departure_at).toLocaleString('pt-BR') : '—'}
+            {' · '}
+            Retorno real: {trip.actual_return_at ? new Date(trip.actual_return_at).toLocaleString('pt-BR') : '—'}
+          </p>
+          <form style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = Object.fromEntries(new FormData(e.target).entries());
+              setError('');
+              api.finalizarViagem(tripId, {
+                actual_departure_at: f.actual_departure_at || null,
+                actual_return_at: f.actual_return_at || null,
+                odometer_start: f.odometer_start || null,
+                odometer_end: f.odometer_end || null,
+              }).then(() => api.trip(tripId).then(setTrip))
+                .catch((err) => setError(firstError(err)));
+            }}>
+            <div className="field"><label>Saída real</label><input type="datetime-local" name="actual_departure_at" /></div>
+            <div className="field"><label>Retorno real</label><input type="datetime-local" name="actual_return_at" /></div>
+            <div className="field"><label>Odômetro inicial</label><input name="odometer_start" inputMode="numeric" /></div>
+            <div className="field"><label>Odômetro final</label><input name="odometer_end" inputMode="numeric" /></div>
+            <button className="btn ghost">Registrar finalização</button>
+          </form>
+        </div>
+
+        {(isSOF || trip.payment_order || trip.payment_authorization) && (
+          <div className="card block">
+            <h3>Integração futura (sem enviar ao SIAFI)</h3>
+            <p className="hint">OB {trip.payment_order || '—'} · AP {trip.payment_authorization || '—'}</p>
+            {isSOF && (
+              <form style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = Object.fromEntries(new FormData(e.target).entries());
+                  const slots = [
+                    f.ob && { system: 'SIAFI', kind: 'OB', value: f.ob },
+                    f.ap && { system: 'SIAFI', kind: 'AP', value: f.ap },
+                    f.cota && { system: 'SDP', kind: 'COTA', value: f.cota },
+                    f.fonte && { system: 'SDP', kind: 'FONTE_COTA', value: f.fonte },
+                    f.cc && { system: 'SIAFI', kind: 'CENTRO_CUSTO', value: f.cc },
+                  ].filter(Boolean);
+                  api.integracao(tripId, slots)
+                    .then(() => api.trip(tripId).then(setTrip))
+                    .catch((err) => setError(firstError(err)));
+                }}>
+                <div className="field"><label>Ordem bancária (OB)</label><input name="ob" /></div>
+                <div className="field"><label>Autorização de pagamento (AP)</label><input name="ap" /></div>
+                <div className="field"><label>Cota</label><input name="cota" placeholder="Cota Embrapa" /></div>
+                <div className="field"><label>Fonte da cota</label><input name="fonte" placeholder="1000000000" /></div>
+                <div className="field"><label>Centro de custo</label><input name="cc" /></div>
+                <button className="btn ghost">Guardar referências</button>
+              </form>
+            )}
+          </div>
+        )}
 
         <RequisicaoVeiculo tripId={tripId} user={user} />
 

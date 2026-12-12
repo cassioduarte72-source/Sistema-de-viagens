@@ -23,6 +23,7 @@ lib/
 lib64/
 *.sqlite3
 db.sqlite3
+backend/media/
 
 # Virtual environments
 venv/

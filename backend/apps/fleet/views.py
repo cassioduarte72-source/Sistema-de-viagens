@@ -15,11 +15,12 @@ from rest_framework.response import Response
 
 from .models import (
     Vehicle, Driver, VehicleAssignment, VehicleRequisition, VehicleChecklist,
-    INACTIVE_TRIP_STATUSES,
+    Fueling, VehicleMaintenance, INACTIVE_TRIP_STATUSES,
 )
 from .serializers import (
     VehicleSerializer, DriverSerializer, VehicleAssignmentSerializer,
-    VehicleRequisitionSerializer, VehicleChecklistSerializer,
+    VehicleRequisitionSerializer, VehicleChecklistSerializer, FuelingSerializer,
+    MaintenanceSerializer,
 )
 
 
@@ -101,6 +102,8 @@ class DriverViewSet(viewsets.ModelViewSet):
             result.append({
                 'driver': str(driver),
                 'driver_id': str(driver.id),
+                'cnh_alert': driver.cnh_alert,
+                'cnh_expiry': driver.cnh_expiry,
                 'busy': _busy_periods(assignments),
             })
         return Response({'start': start, 'end': end, 'drivers': result})
@@ -248,3 +251,27 @@ class VehicleRequisitionViewSet(viewsets.ModelViewSet):
             return model.objects.get(pk=pk)
         except model.DoesNotExist:
             raise ValidationError({field: 'Registro não encontrado.'})
+
+
+class MaintenanceViewSet(viewsets.ModelViewSet):
+    """Manutenção preventiva por km ou por data."""
+    queryset = VehicleMaintenance.objects.select_related('vehicle')
+    serializer_class = MaintenanceSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['vehicle']
+
+
+class FuelingViewSet(viewsets.ModelViewSet):
+    """Abastecimentos. O SLT lança; os demais papéis consultam o custo da viagem."""
+    serializer_class = FuelingSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['vehicle', 'travel_request', 'fuel_type']
+
+    def get_queryset(self):
+        return Fueling.objects.select_related('vehicle', 'travel_request')
+
+    def perform_create(self, serializer):
+        papel = self.request.user.profile.profile_role
+        if papel not in ('SIL', 'ADMIN', 'FINANCE'):
+            raise PermissionDenied('Abastecimento é lançado pelo SLT ou pelo SOF.')
+        serializer.save()

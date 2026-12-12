@@ -97,6 +97,90 @@ export const api = {
   addAdvance: (payload) => request('/advances/', { method: 'POST', body: payload }),
   activitiesByResponsavel: (nome) =>
     request(`/atividades-pesquisa/?responsavel=${encodeURIComponent(nome)}`),
+  tabelaDiarias: () => request('/travel-requests/tabela-diarias/'),
+  minhaCaixa: () => request('/travel-requests/minha-caixa/'),
+  decidir: (id, decision, note) =>
+    request(`/travel-requests/${id}/decidir/`, { method: 'POST', body: { decision, note, send_email: true } }),
+  finalizarViagem: (id, body) =>
+    request(`/travel-requests/${id}/finalizar/`, { method: 'POST', body }),
+  integracao: (id, slots) =>
+    request(`/travel-requests/${id}/integracao/`, { method: 'POST', body: { slots } }),
+  painel: () => request('/relatorios/painel/'),
+  gastos: (agrupar, inicio, fim) => {
+    const q = new URLSearchParams({ agrupar });
+    if (inicio) q.set('inicio', inicio);
+    if (fim) q.set('fim', fim);
+    return request(`/relatorios/gastos/?${q}`);
+  },
+  pcvPendentes: () => request('/relatorios/pcv-pendentes/'),
+  baixarAnual: async (ano) => {
+    const r = await fetch(`${BASE}/relatorios/anual/?ano=${ano}`, {
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+    });
+    if (!r.ok) throw new ApiError(r.status, null);
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = `viagens-${ano}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  },
+  agendaVeiculos: (start, end) => request(`/fleet/vehicles/agenda/?start=${start}&end=${end}`),
+  agendaMotoristas: (start, end) => request(`/fleet/drivers/agenda/?start=${start}&end=${end}`),
+  criarVeiculo: (body) => request('/fleet/vehicles/', { method: 'POST', body }),
+  criarMotorista: (body) => request('/fleet/drivers/', { method: 'POST', body }),
+  criarFavorecido: (body) => request('/favorecidos-cadastro/', { method: 'POST', body }),
+  listarFornecedores: () => unwrap(request('/fornecedores/')),
+  criarFornecedor: (body) => request('/fornecedores/', { method: 'POST', body }),
+  listarAgencias: () => unwrap(request('/agencias/')),
+  listarRts: () => unwrap(request('/requisicoes-transporte/')),
+  atualizarRt: (id, body) => request(`/requisicoes-transporte/${id}/`, { method: 'PATCH', body }),
+  listarFaturas: () => unwrap(request('/faturas/')),
+  listarCreditos: () => unwrap(request('/solicitacoes-credito/')),
+  listarCartas: () => unwrap(request('/cartas-credito/')),
+  listarAutorizacoesPagamento: () => unwrap(request('/autorizacoes-pagamento/')),
+  cotas: () => request('/sdp/cotas/'),
+  saguStatus: () => request('/integracoes/sagu/'),
+  saguSaldo: (atividade) => request(`/integracoes/sagu/saldo/?atividade=${encodeURIComponent(atividade)}&conector=mock`),
+  saguConciliar: () => request('/integracoes/sagu/conciliar/', { method: 'POST', body: { conector: 'mock' } }),
+  async saguConciliarArquivo(arquivo) {
+    const data = new FormData();
+    data.append('arquivo', arquivo);
+    data.append('conector', 'arquivo');
+    const r = await fetch(`${BASE}/integracoes/sagu/conciliar/`, {
+      method: 'POST',
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      body: data,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, body);
+    return body;
+  },
+  seiStatus: () => request('/integracoes/sei/'),
+  seiGerar: (viagem) => request('/integracoes/sei/gerar/', { method: 'POST', body: { viagem, simular: true } }),
+  manutencoes: () => unwrap(request('/fleet/manutencoes/')),
+  baixarImpressao: (tipo, id) => {
+    window.open(`${BASE}/impressoes/${tipo}/${id}/`, '_blank');
+  },
+  criarAgencia: (body) => request('/agencias/', { method: 'POST', body }),
+  listarFavorecidos: () => unwrap(request('/favorecidos-cadastro/')),
+  criarPatrocinador: (body) => request('/sponsors/', { method: 'POST', body }),
+  criarProjeto: (body) => request('/projects/', { method: 'POST', body }),
+  listarProjetos: () => unwrap(request('/projects/')),
+  listarPatrocinadores: () => unwrap(request('/sponsors/')),
+  abastecimentos: (tripId) => unwrap(request(`/fleet/abastecimentos/${tripId ? `?travel_request=${tripId}` : ''}`)),
+  criarAbastecimento: (body) => request('/fleet/abastecimentos/', { method: 'POST', body }),
+  enviarComprovante: async (itemId, file) => {
+    const data = new FormData();
+    data.append('arquivo', file);
+    const r = await fetch(`${BASE}/expense-items/${itemId}/comprovante/`, {
+      method: 'POST',
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      body: data,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, body);
+    return body;
+  },
 
   // ─── Prestação de Contas (PCV) ───────────────────────────────────────────
   pcvElegiveis: () => request('/accountability/elegiveis/'),
@@ -132,6 +216,58 @@ export const api = {
   // action: enviar-chadm | remeter-sil | negar | reservar | iniciar-uso | fechar | cancelar
   requisitionAction: (id, action, body) =>
     request(`/fleet/requisitions/${id}/${action}/`, { method: 'POST', body: body || {} }),
+  copiarViagem: (id) => request(`/travel-requests/${id}/copiar/`, { method: 'POST' }),
+  complementarViagem: (id) => request(`/travel-requests/${id}/complementar/`, { method: 'POST' }),
+  criarRt: (body) => request('/requisicoes-transporte/', { method: 'POST', body }),
+  desfazerBilhete: (id) => request(`/requisicoes-transporte/${id}/desfazer-confirmacao/`, { method: 'POST' }),
+  criarFatura: (body) => request('/faturas/', { method: 'POST', body }),
+  criarCredito: (body) => request('/solicitacoes-credito/', { method: 'POST', body }),
+  criarCarta: (body) => request('/cartas-credito/', { method: 'POST', body }),
+  criarAutorizacaoPagamento: (body) => request('/autorizacoes-pagamento/', { method: 'POST', body }),
+  listarSolicitacoesPagamento: () => unwrap(request('/solicitacoes-pagamento/')),
+  criarSolicitacaoPagamento: (body) => request('/solicitacoes-pagamento/', { method: 'POST', body }),
+  excluirSolicitacaoPagamento: (id) => request(`/solicitacoes-pagamento/${id}/excluir/`, { method: 'POST' }),
+  suspenderSolicitacaoPagamento: (id) => request(`/solicitacoes-pagamento/${id}/suspender/`, { method: 'POST' }),
+  desfazerSuspensaoPagamento: (id) => request(`/solicitacoes-pagamento/${id}/desfazer-suspensao/`, { method: 'POST' }),
+  diariasConfig: () => request('/sdp/diarias/'),
+  salvarDiarias: (body) => request('/sdp/diarias/', { method: 'PUT', body }),
+  impostos: () => unwrap(request('/impostos/')),
+  salvarImposto: (id, body) => request(`/impostos/${id}/`, { method: 'PATCH', body }),
+  objetivos: () => unwrap(request('/objetivos/')),
+  criarObjetivo: (name) => request('/objetivos/', { method: 'POST', body: { name, active: true } }),
+  regras: () => request('/sdp/regras/'),
+  criarRegra: (body) => request('/sdp/regras/', { method: 'POST', body }),
+  confirmarCota: (body) => request('/sdp/confirmar-cota/', { method: 'POST', body }),
+  mudarFase: (viagem, fase) => request('/sdp/fase/', { method: 'POST', body: { viagem, fase } }),
+  retornarFase: (viagem) => request('/sdp/retornar-fase/', { method: 'POST', body: { viagem } }),
+  relatoriosSalvos: () => request('/sdp/relatorios-salvos/'),
+  salvarRelatorio: (body) => request('/sdp/relatorios-salvos/', { method: 'POST', body }),
+  executarRelatorio: (id) => request(`/sdp/${id}/executar/`),
+  tributos: () => request('/relatorios/tributos/'),
+  sirh: () => request('/integracoes/sirh/'),
+  importarSirh: () => request('/integracoes/sirh/importar/', { method: 'POST', body: {} }),
+  async importarSirhArquivo(arquivo) {
+    const data = new FormData();
+    data.append('arquivo', arquivo);
+    const r = await fetch(`${BASE}/integracoes/sirh/importar/`, {
+      method: 'POST',
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      body: data,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, body);
+    return body;
+  },
+  passaportes: () => unwrap(request('/passaportes/')),
+  criarPassaporte: (body) => request('/passaportes/', { method: 'POST', body }),
+  criarManutencao: (body) => request('/fleet/manutencoes/', { method: 'POST', body }),
+  atestoFinanceiro: (id) => request(`/accountability/${id}/atesto-financeiro/`, { method: 'POST', body: {} }),
+  encerrarPcv: (id, desfecho) => request(`/accountability/${id}/close/`, { method: 'POST', body: { desfecho } }),
+  avisos: () => unwrap(request('/avisos/')),
+  criarAviso: (body) => request('/avisos/', { method: 'POST', body }),
+  salvarAviso: (id, body) => request(`/avisos/${id}/`, { method: 'PATCH', body }),
+  envios: () => unwrap(request('/envios/')),
+  reenviarEmail: (id) => request(`/envios/${id}/reenviar/`, { method: 'POST' }),
 };
 
 /** Normaliza respostas paginadas do DRF ({results:[...]}) para lista simples. */

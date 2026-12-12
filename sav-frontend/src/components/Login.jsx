@@ -22,7 +22,7 @@ export default function Login({ onLogin }) {
   return (
     <div className="login-wrap">
       <div className="login-card">
-        <div className="brand">SAV<small>Sistema de Autorização de Viagens · Embrapa CNPMF</small></div>
+        <div className="brand">SAGU<small>Solicitação de Viagens e Gestão de Frotas · Embrapa CNPMF</small></div>
         <form onSubmit={handleSubmit}>
           <div className="field">
             <label htmlFor="u">Usuário</label>
@@ -36,6 +36,7 @@ export default function Login({ onLogin }) {
           </div>
           {error && <div className="alert error" role="alert">{error}</div>}
           <button className="btn" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+          <p className="hint" style={{ marginTop: 14 }}>Demonstração CNPMF: usuário cassio, senha sav@2026. Dados fictícios.</p>
         </form>
       </div>
     </div>
