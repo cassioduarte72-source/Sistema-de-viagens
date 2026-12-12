@@ -34,6 +34,7 @@ from apps.travel_requests.sdp_views import (
     SdpViewSet, TaxParameterViewSet, TransportViewSet,
 )
 from apps.users.views import FavorecidoViewSet, FornecedorViewSet
+from apps.notifications.views import AvisoViewSet, EnvioViewSet
 from apps.fleet.views import FuelingViewSet
 
 router = DefaultRouter()
@@ -70,6 +71,8 @@ router.register(r'fleet/abastecimentos', FuelingViewSet, basename='fueling')
 router.register(r'fleet/manutencoes', MaintenanceViewSet, basename='manutencao')
 router.register(r'impostos', TaxParameterViewSet, basename='imposto')
 router.register(r'passaportes', PassportViewSet, basename='passaporte')
+router.register(r'avisos', AvisoViewSet, basename='aviso')
+router.register(r'envios', EnvioViewSet, basename='envio')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

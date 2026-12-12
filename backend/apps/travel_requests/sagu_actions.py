@@ -250,6 +250,9 @@ class TravelRequestSaguActionsMixin:
             except (InvalidOperation, ValueError):
                 return Response({'committed_value': 'Valor inválido.'}, status=status.HTTP_400_BAD_REQUEST)
         travel.save(update_fields=['commitment_number', 'committed_value', 'updated_at'])
+        if empenho:
+            from apps.notifications.servico import disparar
+            disparar('pagamento_efetuado', travel, marcador=empenho, valor=travel.committed_value)
         from .servicos import avancar_codigo, consumir, registrar_integracao
         if empenho:
             registrar_integracao(travel, 'SIAFI', 'EMPENHO', empenho)

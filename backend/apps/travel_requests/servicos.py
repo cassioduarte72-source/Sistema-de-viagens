@@ -284,6 +284,8 @@ def decidir(travel: TravelRequest, profile, decisao: str, nota: str = ''):
     if decisao == 'REJECTED':
         _aplicar_status(travel, TravelRequest.StatusChoices.REJECTED, profile, nota or 'Não atendida.')
         liberar(travel, profile, 'Liberação: viagem não atendida')
+        from apps.notifications.servico import disparar
+        disparar('sv_reprovada', travel, marcador='reprovada', motivo=nota)
         return etapa
 
     proxima = (
@@ -296,6 +298,9 @@ def decidir(travel: TravelRequest, profile, decisao: str, nota: str = ''):
         proxima.decision = ApprovalDecision.Decision.PENDING
         proxima.save(update_fields=['decision', 'updated_at'])
     _aplicar_status(travel, etapa.status_on_approve, profile, nota or etapa.step_name)
+    if travel.status == TravelRequest.StatusChoices.APPROVED:
+        from apps.notifications.servico import disparar
+        disparar('av_autorizada', travel, marcador='aprovada')
     return etapa
 
 

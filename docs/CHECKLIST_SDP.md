@@ -90,7 +90,7 @@ Legenda: ✅ o gesto existe na tela. Quando o dado vem de outro sistema, a colun
 | SEI WebService (`gerarProcedimento`, `incluirDocumento`, `consultarProcedimento`) | Adaptador com **mock**. Desligado por padrão (`SEI_HABILITADO=false`). A tela simula e grava o número |
 | SIRH | Adaptador com **mock** e importação de planilha. Não substitui o SIRH |
 | Frota: agenda, conflito, abastecimento, odômetro, CNH e manutenção preventiva por km ou data | Feito, com tela própria de manutenção |
-| E-mail em mudança de fase, lembrete da PCV e alerta de CNH | Feito (o e-mail de desenvolvimento sai no console) |
+| E-mails configuráveis para solicitante e favorecido | Tela em Configuração: cada aviso liga e desliga, com assunto, corpo e destinatários. O comando `enviar_avisos` dispara lembrete e cobrança sem repetir o mesmo ciclo. Em desenvolvimento o backend é o console ou arquivo (`EMAIL_BACKEND`); não há envio real |
 | Cálculo automático de diárias, teto de hotel, adiantamento e acerto da prestação | Feito, pela Deliberação 17/2012 e pela tabela de 01/05/2025 |
 | PIX além da conta bancária | Feito para favorecido, fornecedor, agência e pagamento |
 
@@ -102,4 +102,6 @@ Legenda: ✅ o gesto existe na tela. Quando o dado vem de outro sistema, a colun
 | 🟡 Parcial | 0 |
 | ❌ Falta | 0 |
 
-As 48 linhas são as funções do menu do SDP nas seções acima. A seção “o que o SDP não faz” não entra na conta. Onde o dado depende de sistema externo, a observação explica o mock ou a planilha.
+A tabela tem 48 linhas: Solicitação 20, Prestação de Contas 9, Fatura 5, Configuração 4 e Consultas 10. A leitura que chega a 47 conta 19 funções em Solicitação. A vigésima é **Reedição e retorno à fase anterior**. O bullet de menu do mapeamento não a lista solta; o fluxo do mesmo mapeamento a descreve como loop (“Reedição, Retornar fase anterior”). Ela permanece no checklist. Não falta função do mapeamento.
+
+A seção “o que o SDP não faz” não entra nessa conta. Onde o dado depende de sistema externo, a observação explica o mock ou a planilha.

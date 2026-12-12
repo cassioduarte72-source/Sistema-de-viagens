@@ -31,7 +31,7 @@ INSTALLED_APPS = [
     'apps.users',
     'apps.travel_requests',
     'apps.accountability',
-    'apps.notifications',
+    'apps.notifications.apps.NotificationsConfig',
     'apps.fleet',
 ]
 
@@ -139,7 +139,10 @@ CELERY_TIMEZONE = 'America/Sao_Paulo'
 CELERY_TASK_ALWAYS_EAGER = config('CELERY_TASK_ALWAYS_EAGER', default=False, cast=bool)
 
 # ─── E-mail ──────────────────────────────────────────────────────────────────
+# Console em desenvolvimento. Arquivo: django.core.mail.backends.filebased.EmailBackend
+# e EMAIL_FILE_PATH. SMTP só se EMAIL_HOST estiver definido — esta instalação não envia de verdade.
 EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
+EMAIL_FILE_PATH = config('EMAIL_FILE_PATH', default=str(BASE_DIR / 'var' / 'emails'))
 EMAIL_HOST = config('EMAIL_HOST', default='')
 EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')

@@ -179,9 +179,14 @@ class AccountabilityReportViewSet(viewsets.ModelViewSet):
             report.status = AccountabilityReport.StatusChoices.DRAFT
             acao = 'Aprovação de PCV — retornar para a fase anterior'
         report.save()
-        AccountabilityRouting.objects.create(
+        roteiro = AccountabilityRouting.objects.create(
             report=report, action=acao, responsible=profile, note=note,
         )
+        if decision != 'APPROVED':
+            from apps.notifications.servico import disparar
+            disparar(
+                'pcv_devolvida', report.travel_request, marcador=str(roteiro.id), motivo=note,
+            )
         return Response(self.get_serializer(report).data)
 
     @action(detail=True, methods=['post'], url_path='atesto-financeiro')
@@ -224,6 +229,17 @@ class AccountabilityReportViewSet(viewsets.ModelViewSet):
         travel = report.travel_request
         travel.status = travel.StatusChoices.COMPLETED
         travel.save(update_fields=['status', 'updated_at'])
+        from apps.notifications.servico import disparar
+        textos = {
+            'devolver': 'a devolver à Embrapa, via GRU',
+            'receber': 'a receber da Embrapa',
+            'zero': 'sem diferença de acerto',
+        }
+        disparar(
+            'pcv_encerrada', travel, marcador=f'encerra-{desfecho}',
+            motivo=textos.get(desfecho, textos['zero']),
+            valor=report.valor_a_devolver or report.valor_a_receber,
+        )
         return Response(self.get_serializer(report).data)
 
 

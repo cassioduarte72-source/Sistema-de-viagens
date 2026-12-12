@@ -108,21 +108,12 @@ def mudar_fase_sv(travel, nova: str, profile=None, note=''):
     )
     travel.sdp_phase = nova
     travel.save(update_fields=['sdp_phase', 'updated_at'])
-    if profile and getattr(travel.requester, 'email', ''):
-        from django.core.mail import send_mail
-        from django.conf import settings
-        send_mail(
-            subject=f'[SAGU] Viagem {travel.request_number} — {ROTULOS_SV.get(nova, nova)}',
-            message=(
-                f'Prezado(a) {travel.requester.full_name},\n\n'
-                f'A solicitação {travel.request_number} mudou para '
-                f'{ROTULOS_SV.get(nova, nova)}.\n{note}\n\n'
-                f'Acesse o SAGU: {settings.FRONTEND_URL}\n'
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[travel.requester.email],
-            fail_silently=True,
-        )
+    from apps.notifications.servico import disparar
+    disparar(f'fase:{nova}', travel, marcador=f'{atual}-{nova}', motivo=note)
+    if nova == 'APPROVED':
+        disparar('av_autorizada', travel, marcador='aprovada')
+    elif nova == 'NOT_APPROVED':
+        disparar('sv_reprovada', travel, marcador='reprovada', motivo=note)
     return travel
 
 
@@ -137,13 +128,15 @@ def retornar_fase_anterior(travel, profile=None, note=''):
     """Loop do SDP: Retornar para a fase anterior."""
     anterior = fase_anterior(travel)
     # O retorno é explícito: grava mesmo que a tabela de avanço não liste o caminho de volta.
-    SdpPhaseLog.objects.create(
+    log = SdpPhaseLog.objects.create(
         travel_request=travel, document_kind='SV',
         from_phase=travel.sdp_phase, to_phase=anterior,
         note=note or 'Retorno à fase anterior', changed_by=profile,
     )
     travel.sdp_phase = anterior
     travel.save(update_fields=['sdp_phase', 'updated_at'])
+    from apps.notifications.servico import disparar
+    disparar('sv_devolvida', travel, marcador=f'retorno-{log.id}', motivo=note or 'Retorno à fase anterior')
     return travel
 
 

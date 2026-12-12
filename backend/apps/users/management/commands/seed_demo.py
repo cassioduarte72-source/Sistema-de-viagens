@@ -323,6 +323,8 @@ class Command(BaseCommand):
             SavedReport, TaxParameter,
         )
 
+        from apps.notifications.servico import garantir_avisos_padrao
+        garantir_avisos_padrao()
         hoje = date.today()
         atividades = list(ResearchActivity.objects.order_by('code'))
         linha = BudgetLine.objects.filter(code='EX-10.25.12.002.00.02.008').first()
@@ -519,3 +521,17 @@ class Command(BaseCommand):
             name='[EXEMPLO] Abastecimento por prestação',
             defaults={'context': 'PCV', 'definition': {'metrica': 'abastecimento_por_pcv'}, 'is_example': True},
         )
+        from apps.notifications.models import AvisoEmail, EnvioEmail
+        cobranca = AvisoEmail.objects.filter(code='pcv_vencida').first()
+        valenca = TravelRequest.objects.filter(objective='[EXEMPLO] Visita ao campo em Valença').first()
+        if cobranca and valenca:
+            EnvioEmail.objects.get_or_create(
+                chave=f'exemplo|pcv-vencida|{valenca.id}',
+                defaults={
+                    'notice': cobranca, 'travel_request': valenca,
+                    'recipient': 'cassio@embrapa.br',
+                    'subject': f'[SAGU] Prazo vencido — viagem {valenca.request_number}',
+                    'body': 'Exemplo de cobrança da prestação de contas.',
+                    'status': 'ENVIADO', 'reference': 'Exemplo',
+                },
+            )

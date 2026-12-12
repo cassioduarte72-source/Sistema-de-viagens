@@ -263,6 +263,11 @@ export const api = {
   criarManutencao: (body) => request('/fleet/manutencoes/', { method: 'POST', body }),
   atestoFinanceiro: (id) => request(`/accountability/${id}/atesto-financeiro/`, { method: 'POST', body: {} }),
   encerrarPcv: (id, desfecho) => request(`/accountability/${id}/close/`, { method: 'POST', body: { desfecho } }),
+  avisos: () => unwrap(request('/avisos/')),
+  criarAviso: (body) => request('/avisos/', { method: 'POST', body }),
+  salvarAviso: (id, body) => request(`/avisos/${id}/`, { method: 'PATCH', body }),
+  envios: () => unwrap(request('/envios/')),
+  reenviarEmail: (id) => request(`/envios/${id}/reenviar/`, { method: 'POST' }),
 };
 
 /** Normaliza respostas paginadas do DRF ({results:[...]}) para lista simples. */

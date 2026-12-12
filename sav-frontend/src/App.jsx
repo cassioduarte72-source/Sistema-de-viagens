@@ -24,6 +24,8 @@ import Configuracao from './components/Configuracao';
 import Alcadas from './components/Alcadas';
 import Manutencao from './components/Manutencao';
 import Impressao from './components/Impressao';
+import Notificacoes from './components/Notificacoes';
+import Envios from './components/Envios';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -109,6 +111,14 @@ export default function App() {
             <button className={`navlink ${view.name === 'configuracao' ? 'active' : ''}`}
               onClick={() => setView({ name: 'configuracao' })}>Configuração</button>
           )}
+          {['ADMIN', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'notificacoes' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'notificacoes' })}>Notificações</button>
+          )}
+          {['ADMIN', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'envios' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'envios' })}>Envios de e-mail</button>
+          )}
           {['ADMIN', 'FINANCE', 'DIRECTOR'].includes(user.profile_role) && (
             <button className={`navlink ${view.name === 'alcadas' ? 'active' : ''}`}
               onClick={() => setView({ name: 'alcadas' })}>Alçadas</button>
@@ -171,6 +181,10 @@ export default function App() {
           <Relatorios onImpressao={(tipo) => setView({ name: 'impressao', tipo })} />
         )}
         {view.name === 'configuracao' && <Configuracao />}
+        {view.name === 'notificacoes' && (
+          <Notificacoes onEnvios={() => setView({ name: 'envios' })} />
+        )}
+        {view.name === 'envios' && <Envios />}
         {view.name === 'alcadas' && <Alcadas />}
         {view.name === 'manutencao' && <Manutencao />}
         {view.name === 'impressao' && (
