@@ -1113,4 +1113,6 @@ class IntegrationSlot(BaseModel):
 
 # Modelos do SDP no mesmo app, para o Django registrá-los.
 from apps.travel_requests import sdp_models  # noqa: E402, F401
+# Grupo de viagem (várias solicitações no mesmo roteiro).
+from apps.travel_requests.grupos import GrupoMembro, GrupoViagem  # noqa: E402, F401
 

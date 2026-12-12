@@ -20,6 +20,7 @@ class Vehicle(BaseModel):
     model = models.CharField(max_length=100, verbose_name='Modelo')
     year = models.PositiveIntegerField(null=True, blank=True, verbose_name='Ano')
     is_cargo = models.BooleanField(default=False, verbose_name='Carga')
+    seats = models.PositiveSmallIntegerField(default=5, verbose_name='Lugares')
     active = models.BooleanField(default=True, verbose_name='Ativo')
     is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
 
@@ -100,45 +101,56 @@ class VehicleAssignment(BaseModel):
         return f'{self.vehicle.plate} → {self.travel_request.request_number}'
 
     # ─── Validação de conflito de agenda ────────────────────────────────────
-    def _overlapping(self, qs):
-        """Filtra alocações cujas viagens ativas se sobrepõem ao período desta."""
-        trip = self.travel_request
-        return (
+    def _janela(self, travel):
+        """Período ocupado. No grupo, vale do primeiro embarque ao último retorno."""
+        from apps.travel_requests.grupo_servico import janela_ocupacao
+        return janela_ocupacao(travel)
+
+    def _conflitos(self, qs):
+        from apps.travel_requests.grupo_servico import mesmo_grupo
+        inicio, fim = self._janela(self.travel_request)
+        achados = []
+        consulta = (
             qs.exclude(pk=self.pk)
             .exclude(travel_request__status__in=INACTIVE_TRIP_STATUSES)
-            .filter(
-                travel_request__departure_date__lte=trip.return_date,
-                travel_request__return_date__gte=trip.departure_date,
-            )
+            .select_related('travel_request')
         )
+        for outra in consulta:
+            if mesmo_grupo(self.travel_request, outra.travel_request):
+                continue
+            oi, ofim = self._janela(outra.travel_request)
+            if oi and ofim and oi <= fim and ofim >= inicio:
+                achados.append(outra)
+        return achados
 
     def clean(self):
-        conflicts = self._overlapping(
+        inicio, _fim = self._janela(self.travel_request)
+        conflicts = self._conflitos(
             VehicleAssignment.objects.filter(vehicle=self.vehicle)
         )
-        if conflicts.exists():
-            other = conflicts.select_related('travel_request').first()
+        if conflicts:
+            other = conflicts[0]
+            oi, ofim = self._janela(other.travel_request)
             raise ValidationError({
                 'vehicle': (
                     f'Veículo {self.vehicle.plate} já alocado à viagem '
                     f'{other.travel_request.request_number} '
-                    f'({other.travel_request.departure_date} a '
-                    f'{other.travel_request.return_date}).'
+                    f'({oi} a {ofim}).'
                 )
             })
         if self.driver:
-            if self.driver.cnh_expiry < self.travel_request.departure_date:
+            if inicio and self.driver.cnh_expiry < inicio:
                 raise ValidationError({
                     'driver': (
                         f'CNH de {self.driver.name} vence em {self.driver.cnh_expiry:%d/%m/%Y}, '
                         f'antes da saída da viagem.'
                     )
                 })
-            d_conflicts = self._overlapping(
+            d_conflicts = self._conflitos(
                 VehicleAssignment.objects.filter(driver=self.driver)
             )
-            if d_conflicts.exists():
-                other = d_conflicts.select_related('travel_request').first()
+            if d_conflicts:
+                other = d_conflicts[0]
                 raise ValidationError({
                     'driver': (
                         f'Motorista {self.driver.name} já alocado à viagem '
@@ -210,6 +222,19 @@ class VehicleRequisition(BaseModel):
     passengers = models.TextField(
         blank=True, verbose_name='Passageiros (mesmo veículo)',
         help_text='Nomes das pessoas que viajam neste veículo (ex.: viagem coletiva).',
+    )
+    # Uma requisição para o grupo inteiro (vários viajantes, um veículo).
+    grupo = models.ForeignKey(
+        'travel_requests.GrupoViagem', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='requisicoes',
+        verbose_name='Grupo de viagem',
+    )
+    seats_needed = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name='Lugares necessários',
+    )
+    conductor_name = models.CharField(
+        max_length=200, blank=True, verbose_name='Condutor',
+        help_text='Viajante que conduz, quando o grupo não pede motorista do SLT.',
     )
 
     # Decisões (gateways do fluxograma)

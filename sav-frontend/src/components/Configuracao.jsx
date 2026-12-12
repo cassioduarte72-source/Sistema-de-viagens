@@ -11,11 +11,13 @@ export default function Configuracao() {
   const [sirh, setSirh] = useState(null);
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
+  const [politica, setPolitica] = useState(null);
 
   function carregar() {
     api.diariasConfig().then(setDiarias).catch((e) => setErro(firstError(e)));
     api.objetivos().then(setObjetivos).catch(() => {});
     api.sirh().then(setSirh).catch(() => {});
+    api.politicaSaldo().then(setPolitica).catch(() => {});
   }
   useEffect(carregar, []);
 
@@ -87,6 +89,16 @@ export default function Configuracao() {
           }} />
         </label>
       </div>
+      {politica && (
+        <div className="card block">
+          <h3>Saldo insuficiente na solicitação</h3>
+          <p>Hoje: <strong>{politica.rotulo}</strong>. Vale para o quadro de saldo da viagem e do grupo.</p>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn ghost" type="button" onClick={() => api.salvarPoliticaSaldo('bloquear').then(setPolitica).catch((e) => setErro(firstError(e)))}>Bloquear o envio</button>
+            <button className="btn ghost" type="button" onClick={() => api.salvarPoliticaSaldo('alertar').then(setPolitica).catch((e) => setErro(firstError(e)))}>Só alertar</button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

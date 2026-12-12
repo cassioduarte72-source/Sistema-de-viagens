@@ -62,6 +62,84 @@ DEMO_USERS = [
 ]
 
 
+def _grupo_exemplo(profiles, atividades):
+    """Três pessoas fictícias no mesmo carro, uma com volta um dia antes."""
+    from apps.travel_requests.grupo_servico import criar_grupo
+    from apps.travel_requests.models import GrupoViagem
+
+    objetivo = '[EXEMPLO] Visita conjunta ao campo em Governador Mangabeira'
+    existente = GrupoViagem.objects.filter(objective=objetivo).first()
+    if existente:
+        if atividades:
+            for membro in existente.membros.select_related('travel_request'):
+                viagem = membro.travel_request
+                if viagem.research_activity_id is None:
+                    viagem.research_activity = atividades[0]
+                    viagem.cost_type = 'EMBRAPA_COST'
+                    viagem.save(update_fields=['research_activity', 'cost_type', 'updated_at'])
+        return
+    if not atividades or 'cassio' not in profiles:
+        return
+    saida = date.today() + timedelta(days=40)
+    while saida.weekday() != 1:
+        saida += timedelta(days=1)
+    volta = saida + timedelta(days=2)
+    ativ = str(atividades[0].id)
+    criar_grupo(profiles['cassio'], {
+        'origin_city': 'Cruz das Almas',
+        'origin_state': 'BA',
+        'destination_city': 'Governador Mangabeira',
+        'destination_state': 'BA',
+        'itinerary': 'Cruz das Almas — Governador Mangabeira — Cruz das Almas',
+        'departure_date': saida.isoformat(),
+        'return_date': volta.isoformat(),
+        'departure_time': '07:30',
+        'return_time': '17:00',
+        'transport_means': 'ROAD',
+        'trip_type': 'EMBRAPA_NO_SLT',
+        'objective': objetivo,
+        'is_example': True,
+        'viajantes': [
+            {
+                'full_name': 'Cassio Duarte Oliveira',
+                'cpf': '635.491.585-72',
+                'email': 'cassio@embrapa.br',
+                'registration_number': '324308',
+                'daily_quantity': '2.5',
+                'daily_rate': '128.00',
+                'advances': [{'nature': 'URBAN_TRANSPORT', 'value': '60.00'}],
+                'research_activity': ativ,
+                'sdp_number': 'CNPMF-000901/2026',
+                'conduz': True,
+            },
+            {
+                'full_name': 'Ana Paula Menezes',
+                'cpf': '028.114.775-30',
+                'email': 'ana@embrapa.br',
+                'registration_number': '318742',
+                'daily_quantity': '2.0',
+                'daily_rate': '128.00',
+                'return_date': (volta - timedelta(days=1)).isoformat(),
+                'advances': [{'nature': 'URBAN_TRANSPORT', 'value': '40.00'}],
+                'estimated_ticket': '150.00',
+                'research_activity': ativ,
+                'sdp_number': 'CNPMF-000902/2026',
+                'payment_order': '2026OB000321',
+            },
+            {
+                'full_name': 'Bruno Carvalho Lima',
+                'cpf': '113.556.884-01',
+                'email': 'bruno@embrapa.br',
+                'registration_number': '321905',
+                'daily_quantity': '2.5',
+                'daily_rate': '128.00',
+                'research_activity': ativ,
+                'sdp_number': 'CNPMF-000903/2026',
+            },
+        ],
+    })
+
+
 class Command(BaseCommand):
     help = 'Cria usuários, veículo e motorista de demonstração para testar o SAV.'
 
@@ -92,11 +170,19 @@ class Command(BaseCommand):
 
         veiculo, _ = Vehicle.objects.get_or_create(
             plate='EMB2A26',
-            defaults={'model': 'Fiat Toro 4x4', 'year': 2024, 'is_cargo': False, 'is_example': True},
+            defaults={'model': 'Fiat Toro 4x4', 'year': 2024, 'is_cargo': False, 'seats': 5, 'is_example': True},
         )
-        if not veiculo.is_example:
+        if not veiculo.is_example or veiculo.seats != 5:
             veiculo.is_example = True
-            veiculo.save(update_fields=['is_example', 'updated_at'])
+            veiculo.seats = 5
+            veiculo.save(update_fields=['is_example', 'seats', 'updated_at'])
+        Vehicle.objects.get_or_create(
+            plate='EMB0C26',
+            defaults={
+                'model': 'Gol 1.0 (exemplo, 2 lugares)', 'year': 2019,
+                'is_cargo': False, 'seats': 2, 'is_example': True,
+            },
+        )
         motorista, _ = Driver.objects.get_or_create(
             cnh_number='00123456789',
             defaults={'name': '[EXEMPLO] José dos Santos (SLT)', 'cnh_expiry': date(2029, 12, 31),
@@ -516,6 +602,8 @@ class Command(BaseCommand):
             name='[EXEMPLO] Abastecimento por prestação',
             defaults={'context': 'PCV', 'definition': {'metrica': 'abastecimento_por_pcv'}, 'is_example': True},
         )
+        _grupo_exemplo(profiles, atividades)
+
         from apps.notifications.models import AvisoEmail, EnvioEmail
         cobranca = AvisoEmail.objects.filter(code='pcv_vencida').first()
         valenca = TravelRequest.objects.filter(objective='[EXEMPLO] Visita ao campo em Valença').first()

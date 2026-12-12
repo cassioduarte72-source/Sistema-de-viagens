@@ -125,9 +125,16 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                 )},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        from .grupo_servico import SaldoInsuficiente, preparar_envio
+        aviso_saldo = None
         try:
             with transaction.atomic():
-                reservar(travel_request, request.user.profile)
+                aviso_saldo = preparar_envio(travel_request)
+                try:
+                    reservar(travel_request, request.user.profile)
+                except OrcamentoInsuficiente:
+                    if not (aviso_saldo and aviso_saldo.get('modo') == 'alertar'):
+                        raise
                 travel_request.submit()
                 iniciar_fluxo(travel_request)
 
@@ -150,6 +157,15 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except SaldoInsuficiente as exc:
+            return Response(
+                {
+                    'error': str(exc),
+                    'alerta_saldo': True,
+                    'conferencia': exc.conferencia,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
             # Fluxo direto ao SLT: as requisições de veículo (Solicitadas)
             # acompanham a viagem e ficam disponíveis para o SLT reservar.
@@ -163,9 +179,12 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
         if travel_request.requester.supervisor:
             notify_approval_required.delay(str(travel_request.id))
 
-        return Response(
-            TravelRequestDetailSerializer(travel_request, context={'request': request}).data
-        )
+        dados = TravelRequestDetailSerializer(travel_request, context={'request': request}).data
+        if aviso_saldo:
+            dados = dict(dados)
+            dados['alerta_saldo'] = True
+            dados['conferencia'] = aviso_saldo
+        return Response(dados)
 
     @action(detail=True, methods=['post'], url_path='cancel')
     def cancel(self, request, pk=None):

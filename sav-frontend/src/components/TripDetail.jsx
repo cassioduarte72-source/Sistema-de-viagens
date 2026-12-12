@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { api, firstError } from '../api';
 import RequisicaoVeiculo from './RequisicaoVeiculo';
 import AutorizacaoViagem from './AutorizacaoViagem';
+import QuadroSaldo from './QuadroSaldo';
 
 const fmt = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR') : '—');
 const money = (v) =>
@@ -66,6 +67,7 @@ export default function TripDetail({ tripId, user, onBack }) {
   const [empenhoMsg, setEmpenhoMsg] = useState('');
   const [pagamentos, setPagamentos] = useState([]);
   const [copiadoCodigo, setCopiadoCodigo] = useState('');
+  const [saldo, setSaldo] = useState(null);
 
   useEffect(() => {
     api.trip(tripId).then(setTrip).catch((e) => setError(firstError(e)));
@@ -74,6 +76,7 @@ export default function TripDetail({ tripId, user, onBack }) {
       api.pagamentosOb(tripId).then(setPagamentos).catch(() => {});
     }
     api.statusHistory(tripId).then(setHistory).catch(() => {});
+    api.conferenciaSaldo(tripId).then(setSaldo).catch(() => {});
   }, [tripId]);
 
   // Sincroniza os campos SEI / empenho com o que está salvo na viagem
@@ -157,6 +160,8 @@ export default function TripDetail({ tripId, user, onBack }) {
           <button className="btn quiet" onClick={onBack}>Voltar</button>
         </div>
       </div>
+
+      {(isOwner || isSOF) && <QuadroSaldo dados={saldo} />}
 
       <div className="card block">
         <h3>Fase, cota e passaporte</h3>

@@ -27,6 +27,8 @@ import OrdensBancarias from './components/OrdensBancarias';
 import Impressao from './components/Impressao';
 import Notificacoes from './components/Notificacoes';
 import Envios from './components/Envios';
+import GrupoViagem from './components/GrupoViagem';
+import PainelLogistica from './components/PainelLogistica';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -62,6 +64,8 @@ export default function App() {
             onClick={() => setView({ name: 'mine' })}>Minhas viagens</button>
           <button className={`navlink ${view.name === 'wizard' ? 'active' : ''}`}
             onClick={() => setView({ name: 'wizard' })}>Solicitar viagem</button>
+          <button className={`navlink ${view.name === 'grupo' ? 'active' : ''}`}
+            onClick={() => setView({ name: 'grupo' })}>Viagem em grupo</button>
           <button className={`navlink ${view.name === 'pcv' ? 'active' : ''}`}
             onClick={() => setView({ name: 'pcv' })}>Prestação de contas</button>
           {(user.profile_role === 'SIL' || user.profile_role === 'ADMIN') && (
@@ -83,6 +87,10 @@ export default function App() {
           {['SIL', 'ADMIN', 'CHADM', 'FINANCE'].includes(user.profile_role) && (
             <button className={`navlink ${view.name === 'agenda' ? 'active' : ''}`}
               onClick={() => setView({ name: 'agenda' })}>Agenda da frota</button>
+          )}
+          {['SIL', 'ADMIN', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'logistica' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'logistica' })}>Painel da logística</button>
           )}
           {['ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
             <button className={`navlink ${view.name === 'cadastros' ? 'active' : ''}`}
@@ -175,6 +183,8 @@ export default function App() {
           <CaixaChefia onOpen={(id) => setView({ name: 'detail', id, from: 'caixa' })} />
         )}
         {view.name === 'agenda' && <AgendaFrota />}
+        {view.name === 'grupo' && <GrupoViagem user={user} />}
+        {view.name === 'logistica' && <PainelLogistica user={user} />}
         {view.name === 'cadastros' && <Cadastros />}
         {view.name === 'painel' && <Painel />}
         {view.name === 'passagens' && <Passagens />}

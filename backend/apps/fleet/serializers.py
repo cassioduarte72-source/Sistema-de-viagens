@@ -79,6 +79,7 @@ class VehicleRequisitionSerializer(serializers.ModelSerializer):
         read_only_fields = (
             'number', 'status', 'requester', 'assignment',
             'actual_km', 'negation_reason',
+            'grupo', 'seats_needed', 'conductor_name',
         )
 
     def get_allowed_transitions(self, obj):
