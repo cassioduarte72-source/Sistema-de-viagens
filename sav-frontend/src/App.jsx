@@ -16,6 +16,9 @@ import CaixaChefia from './components/CaixaChefia';
 import AgendaFrota from './components/AgendaFrota';
 import Cadastros from './components/Cadastros';
 import Painel from './components/Painel';
+import Passagens from './components/Passagens';
+import ConciliacaoSagu from './components/ConciliacaoSagu';
+import IntegracaoSei from './components/IntegracaoSei';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -45,7 +48,7 @@ export default function App() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand">SAV<small>Autorização de Viagens · CNPMF</small></div>
+        <div className="brand">SAGU<small>Solicitação de Viagens e Gestão de Frotas · CNPMF</small></div>
         <nav>
           <button className={`navlink ${view.name === 'mine' ? 'active' : ''}`}
             onClick={() => setView({ name: 'mine' })}>Minhas viagens</button>
@@ -80,6 +83,18 @@ export default function App() {
           {['FINANCE', 'ADMIN', 'DIRECTOR', 'SIL', 'SUPERVISOR'].includes(user.profile_role) && (
             <button className={`navlink ${view.name === 'painel' ? 'active' : ''}`}
               onClick={() => setView({ name: 'painel' })}>Painel</button>
+          )}
+          {['FINANCE', 'ADMIN', 'SIL'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'passagens' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'passagens' })}>Passagens e faturas</button>
+          )}
+          {['FINANCE', 'ADMIN'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'conciliacao' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'conciliacao' })}>Conciliação SAGU</button>
+          )}
+          {['ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'sei' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'sei' })}>Integração SEI</button>
           )}
         </nav>
         <div className="spacer" />
@@ -126,6 +141,11 @@ export default function App() {
         {view.name === 'agenda' && <AgendaFrota />}
         {view.name === 'cadastros' && <Cadastros />}
         {view.name === 'painel' && <Painel />}
+        {view.name === 'passagens' && <Passagens />}
+        {view.name === 'conciliacao' && <ConciliacaoSagu />}
+        {view.name === 'sei' && (
+          <IntegracaoSei onOpen={(id) => setView({ name: 'detail', id, from: 'sei' })} />
+        )}
         {view.name === 'detail' && (
           <TripDetail tripId={view.id} user={user}
             onBack={() => setView({ name: ['slt', 'sof', 'caixa'].includes(view.from) ? view.from : 'mine' })} />

@@ -132,6 +132,35 @@ export const api = {
   listarFornecedores: () => unwrap(request('/fornecedores/')),
   criarFornecedor: (body) => request('/fornecedores/', { method: 'POST', body }),
   listarAgencias: () => unwrap(request('/agencias/')),
+  listarRts: () => unwrap(request('/requisicoes-transporte/')),
+  atualizarRt: (id, body) => request(`/requisicoes-transporte/${id}/`, { method: 'PATCH', body }),
+  listarFaturas: () => unwrap(request('/faturas/')),
+  listarCreditos: () => unwrap(request('/solicitacoes-credito/')),
+  listarCartas: () => unwrap(request('/cartas-credito/')),
+  listarAutorizacoesPagamento: () => unwrap(request('/autorizacoes-pagamento/')),
+  cotas: () => request('/sdp/cotas/'),
+  saguStatus: () => request('/integracoes/sagu/'),
+  saguSaldo: (atividade) => request(`/integracoes/sagu/saldo/?atividade=${encodeURIComponent(atividade)}&conector=mock`),
+  saguConciliar: () => request('/integracoes/sagu/conciliar/', { method: 'POST', body: { conector: 'mock' } }),
+  async saguConciliarArquivo(arquivo) {
+    const data = new FormData();
+    data.append('arquivo', arquivo);
+    data.append('conector', 'arquivo');
+    const r = await fetch(`${BASE}/integracoes/sagu/conciliar/`, {
+      method: 'POST',
+      headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {},
+      body: data,
+    });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new ApiError(r.status, body);
+    return body;
+  },
+  seiStatus: () => request('/integracoes/sei/'),
+  seiGerar: (viagem) => request('/integracoes/sei/gerar/', { method: 'POST', body: { viagem, simular: true } }),
+  manutencoes: () => unwrap(request('/fleet/manutencoes/')),
+  baixarImpressao: (tipo, id) => {
+    window.open(`${BASE}/impressoes/${tipo}/${id}/`, '_blank');
+  },
   criarAgencia: (body) => request('/agencias/', { method: 'POST', body }),
   listarFavorecidos: () => unwrap(request('/favorecidos-cadastro/')),
   criarPatrocinador: (body) => request('/sponsors/', { method: 'POST', body }),

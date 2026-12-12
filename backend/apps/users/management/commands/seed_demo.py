@@ -16,6 +16,13 @@ from apps.travel_requests.models import (
     FundingAgency, Sponsor, BudgetLine, BudgetMovement,
 )
 from apps.travel_requests.servicos import garantir_fluxo_padrao
+from apps.travel_requests.sdp_models import (
+    SdpApprovalRule, TravelAgency, TravelObjective, QuotaType, UnitQuota,
+    TransportRequest, Invoice, CreditRequest, CreditLetter,
+)
+from apps.travel_requests.sdp_servico import preencher_carta, proximo_numero
+from apps.fleet.models import VehicleMaintenance
+from decimal import Decimal as D
 
 # Pessoas fictícias (representam o banco de favorecidos do SAGU): 5 empregados + 5 colaboradores
 DEMO_FAVORECIDOS = [
@@ -199,6 +206,99 @@ class Command(BaseCommand):
             defaults={'document': '00000000000191', 'is_example': True},
         )
         garantir_fluxo_padrao()
+        self._carga_sdp(profiles, veiculo)
+
+    def _carga_sdp(self, profiles, veiculo):
+        objetivos = [
+            'Campanha', 'Colheita', 'Comemoração', 'Concurso', 'Condução de veículo',
+            'Conferência', 'Congresso', 'Consultoria/assessoria', 'Curso/treinamento/palestra',
+            'Dia-de-campo', 'Estágio', 'Exposição', 'Feira', 'Fórum', 'Inauguração',
+        ]
+        for nome in objetivos:
+            TravelObjective.objects.get_or_create(name=nome)
+        SdpApprovalRule.objects.get_or_create(
+            code='INTERNACIONAL',
+            defaults={'name': 'Viagem internacional', 'phase': 'AWAITING_DE_MAPA',
+                      'priority': 10, 'when': {'internacional': True},
+                      'description': '[EXEMPLO] Regra editável: internacional vai à DE e ao MAPA.'},
+        )
+        SdpApprovalRule.objects.get_or_create(
+            code='VALOR',
+            defaults={'name': 'Valor alto', 'phase': 'AWAITING_DE', 'priority': 20,
+                      'when': {'valor_min': '8000'},
+                      'description': '[EXEMPLO] Acima de R$ 8.000 vai à Diretoria Executiva.'},
+        )
+        SdpApprovalRule.objects.get_or_create(
+            code='ANTECEDENCIA',
+            defaults={'name': 'Pouca antecedência', 'phase': 'AWAITING_PRESIDENT', 'priority': 30,
+                      'when': {'antecedencia_max_dias': 5},
+                      'description': '[EXEMPLO] Menos de 5 dias vai ao Presidente.'},
+        )
+        tipo, _ = QuotaType.objects.get_or_create(code='EMBRAPA', defaults={'name': 'Cota Embrapa', 'is_example': True})
+        UnitQuota.objects.get_or_create(
+            unit='CNPMF', quota_type=tipo, fiscal_year=2026,
+            defaults={'initial_amount': D('500000.00'), 'is_example': True},
+        )
+        agencia, _ = TravelAgency.objects.get_or_create(
+            name='Ideias Turismo Ltda',
+            defaults={'unit': 'CNPMF', 'discount_national': D('3.00'), 'is_example': True,
+                      'payment_method': 'PIX', 'pix_key_type': 'CNPJ',
+                      'pix_key': '11222333000181', 'pix_holder_name': 'Ideias Turismo Ltda',
+                      'pix_holder_document': '11222333000181'},
+        )
+        from apps.travel_requests.models import TravelRequest
+        viagem = TravelRequest.objects.filter(requester=profiles['cassio'], is_example=True).first()
+        if viagem and not viagem.beneficiaries.exists():
+            from apps.travel_requests.models import TravelBeneficiary
+            TravelBeneficiary.objects.create(
+                travel_request=viagem, full_name='Cassio Duarte Oliveira',
+                beneficiary_type='EMPLOYEE', rate_category='I',
+                registration_number='324308', cpf='635.491.585-72',
+                position='Analista', bank_info='Banco do Brasil — agência de exemplo',
+                payment_method='PIX', pix_key_type='EMAIL', pix_key='cassio.exemplo@embrapa.br',
+                pix_holder_name='Cassio Duarte Oliveira', pix_holder_document='39053344705',
+                start_date=viagem.departure_date, end_date=viagem.return_date,
+                city='Brasília/DF', daily_quantity=D('2.5'), daily_rate=D('160.00'),
+                hotel_value=D('480.00'),
+            )
+        if viagem and not viagem.transport_requests.exists():
+            rt = TransportRequest.objects.create(
+                number=proximo_numero('RT'), travel_request=viagem, agency=agencia,
+                origin_airport='SSA', destination_airport='BSB', flight_date=viagem.departure_date,
+                airline='G3', flight_number='1842', estimated_value=D('890.00'),
+                status='APPROVED', ticket_status='REGISTERED', ticket_number='127-0000000001',
+            )
+            fatura = Invoice.objects.create(
+                number=proximo_numero('FATURA'), agency=agencia, gross_amount=D('890.00'), status='EDITING',
+            )
+            fatura.requests.add(rt)
+            pedido = CreditRequest.objects.create(
+                number=proximo_numero('SC'), invoice=fatura, amount=D('890.00'),
+            )
+            carta = CreditLetter.objects.create(
+                number=proximo_numero('CC'), credit_request=pedido, gross_amount=D('890.00'),
+            )
+            preencher_carta(carta)
+        if veiculo:
+            VehicleMaintenance.objects.get_or_create(
+                vehicle=veiculo, title='[EXEMPLO] Revisão dos 20.000 km',
+                defaults={'due_km': 20000, 'is_example': True},
+            )
+        # Viagem de outra pessoa, parada na chefia, para a caixa de aprovação.
+        from apps.travel_requests.servicos import iniciar_fluxo
+        viajante = profiles.get('chefe')
+        if viajante and not TravelRequest.objects.filter(objective='[EXEMPLO] Visita técnica em Feira de Santana').exists():
+            destino, _ = Destination.objects.get_or_create(city='Feira de Santana', defaults={'state': 'BA'})
+            pendente = TravelRequest.objects.create(
+                requester=viajante, employee_type='EMPLOYEE', cost_type='EMBRAPA_COST',
+                origin_city='Cruz das Almas', origin_state='BA', destination=destino,
+                departure_date=date.today() + timedelta(days=18),
+                return_date=date.today() + timedelta(days=19),
+                objective='[EXEMPLO] Visita técnica em Feira de Santana',
+                itinerary='Cruz das Almas — Feira de Santana',
+                status='SUBMITTED', is_example=True,
+            )
+            iniciar_fluxo(pendente)
 
         self.stdout.write(self.style.SUCCESS('Ambiente de demonstração pronto. Logins (senha: sav@2026):'))
         self.stdout.write('  cassio  -> solicitante (portal Minhas Viagens / wizard)')

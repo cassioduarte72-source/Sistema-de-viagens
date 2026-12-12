@@ -4,7 +4,11 @@
  * (impressão do navegador). Usa os estilos .sdp-* e a regra de impressão .av-doc.
  */
 const money = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const fmt = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR') : '—');
+const fmt = (d) => {
+  if (!d) return '—';
+  const dia = String(d).slice(0, 10);
+  return new Date(`${dia}T12:00:00`).toLocaleDateString('pt-BR');
+};
 const ORDENADOR = { unidade: 'CNPMF', unidadeGestora: '135014 - CNPMF', chefe: 'FRANCISCO FERRAZ LARANJEIRA BARBOSA' };
 
 export default function AutorizacaoViagem({ trip, onClose }) {

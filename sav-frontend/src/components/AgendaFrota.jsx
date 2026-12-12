@@ -58,6 +58,7 @@ function Grade({ titulo, linhas, dias, rotulo }) {
 
 export default function AgendaFrota() {
   const [dados, setDados] = useState(null);
+  const [manutencoes, setManutencoes] = useState([]);
   const [error, setError] = useState('');
   const hoje = new Date();
   const fim = new Date(hoje); fim.setDate(fim.getDate() + 13);
@@ -65,8 +66,8 @@ export default function AgendaFrota() {
   useEffect(() => {
     const start = iso(hoje);
     const end = iso(fim);
-    Promise.all([api.agendaVeiculos(start, end), api.agendaMotoristas(start, end)])
-      .then(([v, m]) => setDados({ v, m, start, end }))
+    Promise.all([api.agendaVeiculos(start, end), api.agendaMotoristas(start, end), api.manutencoes()])
+      .then(([v, m, manut]) => { setDados({ v, m, start, end }); setManutencoes(manut); })
       .catch((e) => setError(firstError(e)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -84,6 +85,17 @@ export default function AgendaFrota() {
     <>
       <h1 className="page-title">Agenda da frota</h1>
       <p className="page-sub">Próximos 14 dias. Célula marcada é dia ocupado. A reserva recusa conflito de veículo, de motorista e CNH vencida.</p>
+      {manutencoes.length > 0 && (
+        <div className="card block">
+          <h3>Manutenção preventiva</h3>
+          <ul>
+            {manutencoes.map((m) => (
+              <li key={m.id}>{m.title} — {m.alerta === 'OK' ? 'em dia' : m.alerta}
+                {m.due_km ? ` · ${m.due_km} km` : ''}{m.due_date ? ` · ${m.due_date}` : ''}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <Grade titulo="Veículos" rotulo="Veículo" linhas={veiculos} dias={dias} />
       <Grade titulo="Motoristas" rotulo="Motorista" linhas={motoristas} dias={dias} />
     </>

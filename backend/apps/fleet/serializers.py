@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from .models import (
     Vehicle, Driver, VehicleAssignment, VehicleRequisition, VehicleChecklist,
-    Fueling,
+    Fueling, VehicleMaintenance,
 )
 
 
@@ -83,6 +83,17 @@ class VehicleRequisitionSerializer(serializers.ModelSerializer):
 
     def get_allowed_transitions(self, obj):
         return obj.ALLOWED_TRANSITIONS.get(obj.status, [])
+
+
+class MaintenanceSerializer(serializers.ModelSerializer):
+    alerta = serializers.SerializerMethodField()
+
+    class Meta:
+        model = VehicleMaintenance
+        fields = '__all__'
+
+    def get_alerta(self, obj):
+        return obj.alerta()
 
 
 class FuelingSerializer(serializers.ModelSerializer):

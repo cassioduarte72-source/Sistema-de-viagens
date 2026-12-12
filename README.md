@@ -1,4 +1,4 @@
-# SAV — Sistema de Autorização de Viagens (Embrapa)
+# SAGU — Solicitação de Viagens e Gestão de Frotas (Embrapa CNPMF)
 
 Sistema da Embrapa Mandioca e Fruticultura (CNPMF) para solicitação de viagem,
 aprovação, diárias, frota e prestação de contas. A interface e as mensagens estão

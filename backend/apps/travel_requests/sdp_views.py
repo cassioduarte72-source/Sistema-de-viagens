@@ -9,8 +9,9 @@ from rest_framework.response import Response
 from apps.users.serializers import validar_pix
 from .models import TravelRequest
 from .sdp_models import (
-    PaymentAuthorizationDoc, PaymentRequestDoc, QuotaType, SavedReport,
-    TaxParameter, TravelAgency, UnitQuota,
+    CreditLetter, CreditRequest, Invoice, PaymentAuthorizationDoc, PaymentRequestDoc,
+    QuotaType, SavedReport, TaxParameter, TransportRequest, TravelAgency,
+    TravelObjective, UnitQuota,
 )
 from .sdp_servico import (
     ROTULOS_SV, confirmar_cota, executar_relatorio, mudar_fase_sv,
@@ -159,6 +160,53 @@ class PaymentAuthorizationViewSet(viewsets.ModelViewSet):
     serializer_class = PaymentAuthorizationSerializer
     permission_classes = [IsAuthenticated]
     filterset_fields = ['travel_request', 'payment_method']
+
+
+class ObjectiveViewSet(viewsets.ModelViewSet):
+    queryset = TravelObjective.objects.filter(active=True).order_by('name')
+    serializer_class = type('ObjectiveSerializer', (serializers.ModelSerializer,), {
+        'Meta': type('Meta', (), {'model': TravelObjective, 'fields': '__all__'}),
+    })
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+
+class TransportViewSet(viewsets.ModelViewSet):
+    queryset = TransportRequest.objects.select_related('agency', 'travel_request')
+    serializer_class = type('TransportSerializer', (serializers.ModelSerializer,), {
+        'Meta': type('Meta', (), {'model': TransportRequest, 'fields': '__all__'}),
+    })
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['travel_request', 'status', 'ticket_status']
+
+
+class InvoiceViewSet(viewsets.ModelViewSet):
+    queryset = Invoice.objects.select_related('agency')
+    serializer_class = type('InvoiceSerializer', (serializers.ModelSerializer,), {
+        'Meta': type('Meta', (), {'model': Invoice, 'fields': '__all__'}),
+    })
+    permission_classes = [IsAuthenticated]
+
+
+class CreditRequestViewSet(viewsets.ModelViewSet):
+    queryset = CreditRequest.objects.select_related('invoice')
+    serializer_class = type('CreditRequestSerializer', (serializers.ModelSerializer,), {
+        'Meta': type('Meta', (), {'model': CreditRequest, 'fields': '__all__'}),
+    })
+    permission_classes = [IsAuthenticated]
+
+
+class CreditLetterViewSet(viewsets.ModelViewSet):
+    queryset = CreditLetter.objects.select_related('credit_request')
+    serializer_class = type('CreditLetterSerializer', (serializers.ModelSerializer,), {
+        'Meta': type('Meta', (), {'model': CreditLetter, 'fields': '__all__'}),
+    })
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        from .sdp_servico import preencher_carta
+        carta = serializer.save()
+        preencher_carta(carta)
 
 
 class PaymentRequestViewSet(viewsets.ModelViewSet):

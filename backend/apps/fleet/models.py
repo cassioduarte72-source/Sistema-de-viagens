@@ -502,3 +502,32 @@ class Fueling(BaseModel):
                 Decimal('0.01'), rounding=ROUND_HALF_UP,
             )
         super().save(*args, **kwargs)
+
+
+class VehicleMaintenance(BaseModel):
+    """Manutenção preventiva por quilometragem ou por data."""
+    vehicle = models.ForeignKey(
+        Vehicle, on_delete=models.CASCADE, related_name='maintenances', verbose_name='Veículo',
+    )
+    title = models.CharField(max_length=160, verbose_name='Serviço')
+    due_km = models.PositiveIntegerField(null=True, blank=True, verbose_name='Vence no odômetro')
+    due_date = models.DateField(null=True, blank=True, verbose_name='Vence em')
+    last_km = models.PositiveIntegerField(null=True, blank=True, verbose_name='Último odômetro')
+    notes = models.CharField(max_length=255, blank=True)
+    is_example = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'fleet_maintenances'
+        verbose_name = 'Manutenção preventiva'
+        ordering = ['due_date', 'due_km']
+
+    def alerta(self, km_atual=None, hoje=None) -> str:
+        from datetime import date
+        hoje = hoje or date.today()
+        if self.due_date and self.due_date <= hoje:
+            return 'VENCIDA_DATA'
+        if km_atual is not None and self.due_km is not None and km_atual >= self.due_km:
+            return 'VENCIDA_KM'
+        if self.due_date and (self.due_date - hoje).days <= 30:
+            return 'A_VENCER'
+        return 'OK'

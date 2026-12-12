@@ -18,14 +18,19 @@ from apps.travel_requests.views import (
 )
 from apps.fleet.views import (
     VehicleViewSet, DriverViewSet, VehicleAssignmentViewSet,
-    VehicleRequisitionViewSet,
+    VehicleRequisitionViewSet, FuelingViewSet, MaintenanceViewSet,
 )
 from apps.travel_requests.views import (
     SponsorViewSet, ResourceLineViewSet, FlightTicketViewSet, AdvanceViewSet,
 )
 from apps.travel_requests.relatorios import RelatorioViewSet
+from apps.travel_requests.integracao_views import (
+    avaliar_alcada, imprimir, sagu_conciliar, sagu_saldo, sagu_status, sei_gerar, sei_status,
+)
 from apps.travel_requests.sdp_views import (
-    AgencyViewSet, PaymentAuthorizationViewSet, PaymentRequestViewSet, SdpViewSet,
+    AgencyViewSet, CreditLetterViewSet, CreditRequestViewSet, InvoiceViewSet,
+    ObjectiveViewSet, PaymentAuthorizationViewSet, PaymentRequestViewSet,
+    SdpViewSet, TransportViewSet,
 )
 from apps.users.views import FavorecidoViewSet, FornecedorViewSet
 from apps.fleet.views import FuelingViewSet
@@ -51,17 +56,30 @@ router.register(r'advances', AdvanceViewSet, basename='advance')
 router.register(r'relatorios', RelatorioViewSet, basename='relatorio')
 router.register(r'sdp', SdpViewSet, basename='sdp')
 router.register(r'agencias', AgencyViewSet, basename='agencia')
+router.register(r'objetivos', ObjectiveViewSet, basename='objetivo')
+router.register(r'requisicoes-transporte', TransportViewSet, basename='rt')
+router.register(r'faturas', InvoiceViewSet, basename='fatura')
+router.register(r'solicitacoes-credito', CreditRequestViewSet, basename='credito')
+router.register(r'cartas-credito', CreditLetterViewSet, basename='carta')
 router.register(r'autorizacoes-pagamento', PaymentAuthorizationViewSet, basename='autorizacao-pagamento')
 router.register(r'solicitacoes-pagamento', PaymentRequestViewSet, basename='solicitacao-pagamento')
 router.register(r'favorecidos-cadastro', FavorecidoViewSet, basename='favorecido')
 router.register(r'fornecedores', FornecedorViewSet, basename='fornecedor')
 router.register(r'fleet/abastecimentos', FuelingViewSet, basename='fueling')
+router.register(r'fleet/manutencoes', MaintenanceViewSet, basename='manutencao')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/v1/auth/token/', TokenObtainPairView.as_view(), name='token_obtain'),
     path('api/v1/auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/v1/users/me/', me, name='users-me'),
+    path('api/v1/impressoes/<str:tipo>/<uuid:pk>/', imprimir, name='imprimir'),
+    path('api/v1/integracoes/sagu/', sagu_status, name='sagu-status'),
+    path('api/v1/integracoes/sagu/saldo/', sagu_saldo, name='sagu-saldo'),
+    path('api/v1/integracoes/sagu/conciliar/', sagu_conciliar, name='sagu-conciliar'),
+    path('api/v1/integracoes/sei/', sei_status, name='sei-status'),
+    path('api/v1/integracoes/sei/gerar/', sei_gerar, name='sei-gerar'),
+    path('api/v1/integracoes/alcada/', avaliar_alcada, name='alcada'),
     path('api/v1/favorecidos/', favorecidos_search, name='favorecidos-search'),
     path('api/v1/atividades-pesquisa/', research_activities_search, name='atividades-pesquisa'),
     path('api/v1/', include(router.urls)),

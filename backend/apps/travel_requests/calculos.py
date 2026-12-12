@@ -108,7 +108,9 @@ def pernoites(saida, retorno, sem_pernoite=False, limitrofe=False) -> int:
 def valor_categoria_i(classe: str) -> Decimal:
     if classe == 'INTERIOR':
         return _cfg('DAILY_RATE_I_INTERIOR', '128.00')
-    # Capital, DF e, na falta de tabela internacional da Embrapa, a faixa de capital.
+    if classe == 'INTERNACIONAL':
+        # A tabela de 01/05/2025 é nacional. O valor no exterior é parâmetro da unidade.
+        return _cfg('DAILY_RATE_INTERNATIONAL', '200.00')
     return _cfg('DAILY_RATE_I_CAPITAL', '160.00')
 
 

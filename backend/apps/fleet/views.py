@@ -15,11 +15,12 @@ from rest_framework.response import Response
 
 from .models import (
     Vehicle, Driver, VehicleAssignment, VehicleRequisition, VehicleChecklist,
-    Fueling, INACTIVE_TRIP_STATUSES,
+    Fueling, VehicleMaintenance, INACTIVE_TRIP_STATUSES,
 )
 from .serializers import (
     VehicleSerializer, DriverSerializer, VehicleAssignmentSerializer,
     VehicleRequisitionSerializer, VehicleChecklistSerializer, FuelingSerializer,
+    MaintenanceSerializer,
 )
 
 
@@ -250,6 +251,14 @@ class VehicleRequisitionViewSet(viewsets.ModelViewSet):
             return model.objects.get(pk=pk)
         except model.DoesNotExist:
             raise ValidationError({field: 'Registro não encontrado.'})
+
+
+class MaintenanceViewSet(viewsets.ModelViewSet):
+    """Manutenção preventiva por km ou por data."""
+    queryset = VehicleMaintenance.objects.select_related('vehicle')
+    serializer_class = MaintenanceSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['vehicle']
 
 
 class FuelingViewSet(viewsets.ModelViewSet):

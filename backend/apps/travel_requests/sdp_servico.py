@@ -108,6 +108,21 @@ def mudar_fase_sv(travel, nova: str, profile=None, note=''):
     )
     travel.sdp_phase = nova
     travel.save(update_fields=['sdp_phase', 'updated_at'])
+    if profile and getattr(travel.requester, 'email', ''):
+        from django.core.mail import send_mail
+        from django.conf import settings
+        send_mail(
+            subject=f'[SAGU] Viagem {travel.request_number} — {ROTULOS_SV.get(nova, nova)}',
+            message=(
+                f'Prezado(a) {travel.requester.full_name},\n\n'
+                f'A solicitação {travel.request_number} mudou para '
+                f'{ROTULOS_SV.get(nova, nova)}.\n{note}\n\n'
+                f'Acesse o SAGU: {settings.FRONTEND_URL}\n'
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[travel.requester.email],
+            fail_silently=True,
+        )
     return travel
 
 
@@ -153,9 +168,11 @@ def confirmar_cota(travel, quota: UnitQuota, amount: Decimal, profile, **fontes)
         mudar_fase_sv(travel, 'AWAITING_QUOTA', profile, 'Cota lançada')
     if travel.sdp_phase == 'AWAITING_QUOTA':
         # Alçada padrão do CNPMF enquanto o gatilho de cada alçada não chega no mapeamento.
+        from .alcadas import escolher_fase
+        fase = escolher_fase(travel)
         mudar_fase_sv(
-            travel, 'AWAITING_DIRECTOR', profile,
-            'Cota confirmada. Alçada padrão: diretor/supervisor.',
+            travel, fase, profile,
+            'Cota confirmada. Alçada escolhida pelas regras configuradas.',
         )
     return conf
 

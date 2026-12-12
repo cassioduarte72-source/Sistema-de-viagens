@@ -264,6 +264,11 @@ class TravelRequest(BaseModel):
     )
     # Fase do SDP, paralela ao status do SAGU. Vazia nas viagens antigas.
     sdp_phase = models.CharField(max_length=40, blank=True, default='', verbose_name='Fase no SDP')
+    travel_objective = models.ForeignKey(
+        'travel_requests.TravelObjective', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='travels',
+        verbose_name='Objetivo da viagem',
+    )
     sdp_number = models.CharField(
         max_length=25, blank=True, verbose_name='Número SDP',
         help_text='Formato UNIDADE-NNNNNN/AAAA, ex.: CNPMF-000004/2026.',

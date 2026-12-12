@@ -56,6 +56,7 @@ class SdpApprovalRule(BaseModel):
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=80)
     phase = models.CharField(max_length=40, verbose_name='Fase da SV')
+    priority = models.PositiveIntegerField(default=100, verbose_name='Prioridade')
     when = models.JSONField(default=dict, blank=True)
     description = models.TextField(blank=True)
     active = models.BooleanField(default=True)

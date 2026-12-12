@@ -149,6 +149,10 @@ DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@embrapa.br')
 
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 
+# Integrações. SEI desligado por padrão. SAGU sem API pública: nenhum | mock | arquivo.
+SEI_HABILITADO = config('SEI_HABILITADO', default=False, cast=bool)
+SAGU_CONECTOR = config('SAGU_CONECTOR', default='nenhum')
+
 # ─── CORS ────────────────────────────────────────────────────────────────────
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS', default='http://localhost:3000'
