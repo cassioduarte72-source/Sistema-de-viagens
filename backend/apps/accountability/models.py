@@ -72,6 +72,22 @@ class AccountabilityReport(BaseModel):
     review_notes = models.TextField(blank=True, verbose_name='Observações da Análise')
     # Nota de Empenho da PCV (melhoria — não existe no SDP); informada pelo SOF
     commitment_number = models.CharField(max_length=20, blank=True, verbose_name='Nota de Empenho (PCV)')
+    # Quando a viagem só teve diárias, o favorecido junta um despacho em vez de notas.
+    somente_diarias = models.BooleanField(
+        default=False, verbose_name='Somente diárias',
+        help_text='O favorecido declara que não houve despesa além das diárias.',
+    )
+    declaracao = models.TextField(
+        blank=True, verbose_name='Despacho (somente diárias)',
+    )
+    # Fase do SDP, mais detalhada que o status interno.
+    sdp_phase = models.CharField(max_length=40, blank=True, default='', verbose_name='Fase SDP da PCV')
+    sdp_number = models.CharField(max_length=25, blank=True, verbose_name='Número SDP da PCV')
+    report_number = models.CharField(max_length=30, blank=True, verbose_name='Nº do relatório de viagem')
+    report_delivered = models.BooleanField(default=False, verbose_name='Relatório de viagem entregue')
+    financial_attested_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='Atesto financeiro em',
+    )
 
     class Meta:
         db_table = 'accountability_reports'
@@ -168,6 +184,7 @@ class ExpenseItem(BaseModel):
         max_digits=10, decimal_places=2, default=Decimal('0.00'),
         verbose_name='Aprovado (R$)',
     )
+    has_receipt = models.BooleanField(default=False, verbose_name='Com comprovante')
 
     class Meta:
         db_table = 'accountability_expense_items'
@@ -203,3 +220,27 @@ class AccountabilityRouting(BaseModel):
 
     def __str__(self):
         return f'{self.action} — {self.report.travel_request.request_number}'
+
+
+class ExpenseReceipt(BaseModel):
+    """Arquivo do comprovante (nota, cartão de embarque, GRU, cupom)."""
+    item = models.ForeignKey(
+        ExpenseItem, on_delete=models.CASCADE,
+        related_name='receipts', verbose_name='Despesa',
+    )
+    arquivo = models.FileField(upload_to='comprovantes/%Y/%m/', verbose_name='Arquivo')
+    nome_original = models.CharField(max_length=255, blank=True, verbose_name='Nome original')
+    enviado_por = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='receipts_sent',
+        verbose_name='Enviado por',
+    )
+
+    class Meta:
+        db_table = 'accountability_receipts'
+        verbose_name = 'Comprovante'
+        verbose_name_plural = 'Comprovantes'
+        ordering = ['created_at']
+
+    def __str__(self):
+        return self.nome_original or self.arquivo.name

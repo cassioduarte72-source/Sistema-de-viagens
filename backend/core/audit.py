@@ -34,7 +34,7 @@ def log_audit(instance, action, old_values=None, new_values=None, request=None):
 
     if request and hasattr(request, 'user') and request.user.is_authenticated:
         try:
-            performed_by = request.user.userprofile
+            performed_by = request.user.profile
         except Exception:
             pass
         ip_address = request.META.get('REMOTE_ADDR')

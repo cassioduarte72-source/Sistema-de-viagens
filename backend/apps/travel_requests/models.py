@@ -7,6 +7,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
 from core.models import BaseModel
+from core.pagamentos import DadosPagamento
 
 
 class Destination(BaseModel):
@@ -103,9 +104,11 @@ class TravelRequest(BaseModel):
         SUBMITTED = 'SUBMITTED', 'Submetida'
         UNDER_REVIEW = 'UNDER_REVIEW', 'Em Análise'
         APPROVED = 'APPROVED', 'Aprovada'
-        REJECTED = 'REJECTED', 'Rejeitada'
+        REJECTED = 'REJECTED', 'Não atendida'
         CANCELLED = 'CANCELLED', 'Cancelada'
-        COMPLETED = 'COMPLETED', 'Concluída'
+        # Código com 20 caracteres (limite da coluna). Rótulo do SAGU.
+        CANCELLED_REQUESTER = 'CANCELLED_REQUESTER', 'Cancelada pelo solicitante'
+        COMPLETED = 'COMPLETED', 'Finalizada'
 
     # --- Aliases legados (compatibilidade com código que usa constantes planas) ---
     EMPLOYEE = EmployeeType.EMPLOYEE
@@ -118,6 +121,7 @@ class TravelRequest(BaseModel):
     APPROVED = StatusChoices.APPROVED
     REJECTED = StatusChoices.REJECTED
     CANCELLED = StatusChoices.CANCELLED
+    CANCELLED_REQUESTER = StatusChoices.CANCELLED_REQUESTER
     COMPLETED = StatusChoices.COMPLETED
 
     # Número sequencial gerado automaticamente via signal: SAV-2026-00001
@@ -237,6 +241,50 @@ class TravelRequest(BaseModel):
         max_digits=12, decimal_places=2, null=True, blank=True,
         verbose_name='Valor Empenhado (R$)',
     )
+    # Integração futura com SIAFI — só o número, sem chamada externa.
+    # O processo SEI fica em sei_process. OB e AP entram aqui; outros
+    # identificadores (cota, fonte, UG) vão para IntegrationSlot, para o
+    # mapeamento do SDP poder acrescentar campos sem nova migração.
+    payment_order = models.CharField(
+        max_length=30, blank=True, verbose_name='Ordem Bancária (OB)',
+    )
+    payment_authorization = models.CharField(
+        max_length=30, blank=True, verbose_name='Autorização de Pagamento (AP)',
+    )
+    # Finalização operacional do SAGU: horários reais da viagem.
+    actual_departure_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='Saída real',
+    )
+    actual_return_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='Retorno real',
+    )
+    is_example = models.BooleanField(
+        default=False, verbose_name='Dado de exemplo',
+        help_text='Marcado pelo seed de demonstração. Não é dado real da unidade.',
+    )
+    # Fase do SDP, paralela ao status do SAGU. Vazia nas viagens antigas.
+    sdp_phase = models.CharField(max_length=40, blank=True, default='', verbose_name='Fase no SDP')
+    travel_objective = models.ForeignKey(
+        'travel_requests.TravelObjective', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='travels',
+        verbose_name='Objetivo da viagem',
+    )
+    sdp_number = models.CharField(
+        max_length=25, blank=True, verbose_name='Número SDP',
+        help_text='Formato UNIDADE-NNNNNN/AAAA, ex.: CNPMF-000004/2026.',
+    )
+    complement_of = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='complements', verbose_name='Complementação de',
+    )
+    # Item 19, "b": prazo de 8 dias úteis quando outra unidade custeia.
+    funded_by_other_unit = models.BooleanField(
+        default=False, verbose_name='Custeada por outra unidade',
+    )
+    # Item 17: veículo próprio exige seguro total.
+    insurance_policy = models.CharField(
+        max_length=80, blank=True, verbose_name='Apólice de seguro (veículo próprio)',
+    )
 
     objects = TravelRequestManager()
 
@@ -301,7 +349,7 @@ class TravelRequest(BaseModel):
         return self
 
     def cancel(self):
-        """Cancela a solicitação (apenas DRAFT/SUBMITTED)."""
+        """Cancelamento administrativo (status Cancelada)."""
         if not self.can_be_cancelled:
             raise ValueError(
                 f'Solicitação com status {self.get_status_display()} não pode ser cancelada.'
@@ -310,17 +358,33 @@ class TravelRequest(BaseModel):
         self.save(update_fields=['status', 'updated_at'])
         return self
 
+    def cancel_by_requester(self):
+        """Cancelamento feito pelo próprio solicitante (status distinto no SAGU)."""
+        if not self.can_be_cancelled:
+            raise ValueError(
+                f'Solicitação com status {self.get_status_display()} não pode ser cancelada.'
+            )
+        self.status = self.StatusChoices.CANCELLED_REQUESTER
+        self.save(update_fields=['status', 'updated_at'])
+        return self
+
     # ─── Máquina de estados (paridade SAGU: Solicitada, Em análise, Aprovada,
     #     Não atendida, Cancelada, Finalizada) ─────────────────────────────────
     ALLOWED_TRANSITIONS = {
-        'DRAFT': ['SUBMITTED', 'CANCELLED'],
+        'DRAFT': ['SUBMITTED', 'CANCELLED', 'CANCELLED_REQUESTER'],
         # Fluxo atual (SAV como módulo do SAGU): vai direto ao SLT, que ao
         # lançar no SDP marca como Finalizada (SUBMITTED → COMPLETED).
-        'SUBMITTED': ['UNDER_REVIEW', 'APPROVED', 'REJECTED', 'CANCELLED', 'COMPLETED'],
-        'UNDER_REVIEW': ['APPROVED', 'REJECTED', 'CANCELLED', 'COMPLETED'],
-        'APPROVED': ['COMPLETED', 'CANCELLED'],
+        'SUBMITTED': [
+            'UNDER_REVIEW', 'APPROVED', 'REJECTED',
+            'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED',
+        ],
+        'UNDER_REVIEW': [
+            'APPROVED', 'REJECTED', 'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED',
+        ],
+        'APPROVED': ['COMPLETED', 'CANCELLED', 'CANCELLED_REQUESTER'],
         'REJECTED': [],
         'CANCELLED': [],
+        'CANCELLED_REQUESTER': [],
         'COMPLETED': [],
     }
 
@@ -471,8 +535,11 @@ class ResearchProject(BaseModel):
     """Bloco 'Recurso' do SAGU: projeto de pesquisa que financia a viagem."""
     number = models.CharField(max_length=50, unique=True, verbose_name='Número do Projeto')
     name = models.CharField(max_length=255, verbose_name='Nome do Projeto')
-    responsible = models.CharField(max_length=200, blank=True, verbose_name='Responsável')
+    responsible = models.CharField(max_length=200, blank=True, verbose_name='Coordenador')
+    start_date = models.DateField(null=True, blank=True, verbose_name='Início da vigência')
+    end_date = models.DateField(null=True, blank=True, verbose_name='Fim da vigência')
     is_external = models.BooleanField(default=False, verbose_name='Projeto Externo')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
     funding_agency = models.ForeignKey(
         FundingAgency, null=True, blank=True,
         on_delete=models.SET_NULL, related_name='projects',
@@ -507,6 +574,7 @@ class ResearchActivity(BaseModel):
         verbose_name='Saldo (R$)',
     )
     active = models.BooleanField(default=True, verbose_name='Ativa')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
 
     class Meta:
         db_table = 'research_activities'
@@ -522,7 +590,7 @@ class ResearchActivity(BaseModel):
         return f'{self.code} — {self.description[:60]}'
 
 
-class TravelBeneficiary(BaseModel):
+class TravelBeneficiary(DadosPagamento, BaseModel):
     """
     Favorecido de uma viagem (bloco 'Favorecidos' do SAGU).
     Relação 1:N — uma viagem pode ter vários favorecidos, cada um com
@@ -535,6 +603,9 @@ class TravelBeneficiary(BaseModel):
         RELEASED = 'RELEASED', 'Liberado'
         SPONSORED = 'SPONSORED', 'Patrocinado'
         EXTERNAL = 'EXTERNAL', 'Externo'
+        # Tipos da tela Nova SV do SDP.
+        COLLAB_BR = 'COLLAB_BR', 'Colaborador brasileiro'
+        COLLAB_FOREIGN = 'COLLAB_FOREIGN', 'Colaborador estrangeiro'
 
     travel_request = models.ForeignKey(
         TravelRequest, on_delete=models.CASCADE,
@@ -544,6 +615,20 @@ class TravelBeneficiary(BaseModel):
         max_length=20, choices=BeneficiaryType.choices,
         default=BeneficiaryType.EMPLOYEE, verbose_name='Tipo de Favorecido',
     )
+
+    class RateCategory(models.TextChoices):
+        I = 'I', 'I — Empregado, diretoria e servidor de outro órgão'
+        II = 'II', 'II — Convidado (vínculo federal)'
+        III = 'III', 'III — Colaborador especial (estadual ou municipal)'
+        IV = 'IV', 'IV — Colaborador eventual (sem vínculo)'
+        INTERN = 'ESTAGIARIO', 'Estagiário (ressarcimento, sem adiantamento)'
+
+    # Tabela Embrapa de 01/05/2025. I é valor fixo; II a IV têm teto.
+    rate_category = models.CharField(
+        max_length=12, choices=RateCategory.choices, default=RateCategory.I,
+        verbose_name='Categoria de diária',
+    )
+    passport = models.CharField(max_length=30, blank=True, verbose_name='Passaporte')
     # Perfil interno (quando empregado) OU nome livre (colaborador/externo)
     profile = models.ForeignKey(
         'users.UserProfile', null=True, blank=True,
@@ -558,6 +643,8 @@ class TravelBeneficiary(BaseModel):
     email = models.EmailField(blank=True, verbose_name='E-mail')
     position = models.CharField(max_length=120, blank=True, verbose_name='Cargo')
     bank_info = models.CharField(max_length=120, blank=True, verbose_name='Dados Bancários')
+    # O SAGU marca, no bloco de favorecidos, quem é o motorista da viagem.
+    is_driver = models.BooleanField(default=False, verbose_name='É o motorista')
 
     start_date = models.DateField(verbose_name='Início do Período')
     end_date = models.DateField(verbose_name='Fim do Período')
@@ -571,6 +658,11 @@ class TravelBeneficiary(BaseModel):
         max_digits=10, decimal_places=2, default=0,
         verbose_name='Valor da Diária (R$)',
     )
+    # SDP: quantidade em múltiplos de 0,5 e um fator sobre o valor base.
+    daily_factor = models.DecimalField(
+        max_digits=6, decimal_places=2, default=1,
+        verbose_name='Fator da diária',
+    )
     hotel_value = models.DecimalField(
         max_digits=10, decimal_places=2, default=0,
         verbose_name='Hotel (R$)',
@@ -578,6 +670,14 @@ class TravelBeneficiary(BaseModel):
     additional_value = models.DecimalField(
         max_digits=10, decimal_places=2, default=0,
         verbose_name='Adicionais (R$)',
+    )
+    displacement_additional = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0,
+        verbose_name='Adicional de deslocamento (R$)',
+    )
+    locality_class = models.CharField(
+        max_length=20, blank=True, verbose_name='Classe da localidade',
+        help_text='ESPECIAL, CAPITAL, INTERIOR ou INTERNACIONAL. Preenchido pelo cálculo.',
     )
     # Nº do processo SEI do favorecido: NNNNN.NNNNNN/NNNN-NN
     sei_process = models.CharField(
@@ -597,10 +697,14 @@ class TravelBeneficiary(BaseModel):
     def total_value(self):
         """Total por favorecido = (diárias × valor) + hotel + adicionais."""
         from decimal import Decimal
+        fator = self.daily_factor if self.daily_factor is not None else Decimal('1')
         return (
-            (self.daily_quantity or Decimal('0')) * (self.daily_rate or Decimal('0'))
+            (self.daily_quantity or Decimal('0'))
+            * (self.daily_rate or Decimal('0'))
+            * fator
             + (self.hotel_value or Decimal('0'))
             + (self.additional_value or Decimal('0'))
+            + (self.displacement_additional or Decimal('0'))
         )
 
 
@@ -675,8 +779,12 @@ class StatusChange(BaseModel):
 class Sponsor(BaseModel):
     """Cadastro 'Patrocinadores' do SAGU — custeia viagens sem ônus para a Embrapa."""
     name = models.CharField(max_length=200, verbose_name='Nome')
-    document = models.CharField(max_length=20, blank=True, verbose_name='CNPJ/CPF')
+    document = models.CharField(
+        max_length=20, blank=True, verbose_name='CNPJ',
+        help_text='CNPJ do patrocinador, como no cadastro de recurso do SAGU.',
+    )
     active = models.BooleanField(default=True, verbose_name='Ativo')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
 
     class Meta:
         db_table = 'sponsors'
@@ -766,3 +874,243 @@ class TravelAdvance(BaseModel):
 
     def __str__(self):
         return f'{self.get_nature_display()} — {self.value}'
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Fluxo configurável, orçamento e integração futura
+# Os passos ficam em dado (ApprovalRoute). Quando o mapeamento do SDP
+# chegar, troca-se a ordem e os papéis sem reescrever a máquina de status.
+# ═══════════════════════════════════════════════════════════════════════════
+
+class ApprovalRoute(BaseModel):
+    """Roteiro de aprovação. O seed cria FLUXO_CNPMF como padrão."""
+    code = models.CharField(max_length=40, unique=True, verbose_name='Código')
+    name = models.CharField(max_length=120, verbose_name='Nome')
+    description = models.TextField(blank=True, verbose_name='Descrição')
+    is_default = models.BooleanField(default=False, verbose_name='Fluxo padrão')
+    active = models.BooleanField(default=True, verbose_name='Ativo')
+
+    class Meta:
+        db_table = 'approval_routes'
+        verbose_name = 'Fluxo de aprovação'
+        verbose_name_plural = 'Fluxos de aprovação'
+
+    def __str__(self):
+        return self.name
+
+
+class ApprovalRouteStep(BaseModel):
+    """
+    Um passo do roteiro. required_role usa os papéis de UserProfile
+    (SUPERVISOR, SIL, FINANCE, DIRECTOR, ADMIN).
+    status_on_approve: status SAGU aplicado quando o passo é aprovado
+    (vazio = não muda o status).
+    """
+    route = models.ForeignKey(
+        ApprovalRoute, on_delete=models.CASCADE,
+        related_name='steps', verbose_name='Fluxo',
+    )
+    sequence = models.PositiveIntegerField(verbose_name='Ordem')
+    code = models.CharField(max_length=30, verbose_name='Código')
+    name = models.CharField(max_length=120, verbose_name='Nome')
+    required_role = models.CharField(max_length=20, verbose_name='Papel exigido')
+    status_on_approve = models.CharField(
+        max_length=20, blank=True, verbose_name='Status ao aprovar',
+    )
+    help_text = models.CharField(max_length=255, blank=True, verbose_name='Orientação')
+
+    class Meta:
+        db_table = 'approval_route_steps'
+        verbose_name = 'Passo do fluxo'
+        verbose_name_plural = 'Passos do fluxo'
+        ordering = ['sequence']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['route', 'sequence'], name='uniq_passo_por_ordem',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.sequence}. {self.name}'
+
+
+class ApprovalDecision(BaseModel):
+    """
+    Trilha de uma viagem. Copia o passo no momento da abertura, para o
+    histórico não mudar se o roteiro for editado depois.
+    """
+
+    class Decision(models.TextChoices):
+        WAITING = 'WAITING', 'Aguardando a vez'
+        PENDING = 'PENDING', 'Pendente'
+        APPROVED = 'APPROVED', 'Aprovado'
+        REJECTED = 'REJECTED', 'Não atendido'
+
+    travel_request = models.ForeignKey(
+        TravelRequest, on_delete=models.CASCADE,
+        related_name='approval_decisions', verbose_name='Viagem',
+    )
+    sequence = models.PositiveIntegerField(verbose_name='Ordem')
+    step_code = models.CharField(max_length=30, verbose_name='Código do passo')
+    step_name = models.CharField(max_length=120, verbose_name='Passo')
+    required_role = models.CharField(max_length=20, verbose_name='Papel')
+    status_on_approve = models.CharField(max_length=20, blank=True, verbose_name='Status ao aprovar')
+    decision = models.CharField(
+        max_length=10, choices=Decision.choices,
+        default=Decision.WAITING, verbose_name='Decisão',
+    )
+    actor = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='approval_decisions',
+        verbose_name='Quem decidiu',
+    )
+    note = models.TextField(blank=True, verbose_name='Observação')
+    decided_at = models.DateTimeField(null=True, blank=True, verbose_name='Decidido em')
+    signature_hash = models.CharField(max_length=64, blank=True, verbose_name='Assinatura')
+
+    class Meta:
+        db_table = 'approval_decisions'
+        verbose_name = 'Decisão de aprovação'
+        verbose_name_plural = 'Decisões de aprovação'
+        ordering = ['sequence']
+
+    def __str__(self):
+        return f'{self.travel_request.request_number} · {self.step_name} · {self.decision}'
+
+
+class BudgetLine(BaseModel):
+    """
+    Envelope orçamentário. A reserva acontece ao solicitar, o consumo ao
+    pagar (empenho) e a liberação ao cancelar ou não atender.
+    Uma atividade de pesquisa pode ter uma linha; o saldo exibido na tela
+    (ResearchActivity.balance) é o disponível desta linha.
+    """
+    code = models.CharField(max_length=40, unique=True, verbose_name='Código')
+    name = models.CharField(max_length=255, verbose_name='Nome')
+    activity = models.ForeignKey(
+        ResearchActivity, null=True, blank=True,
+        on_delete=models.PROTECT, related_name='budget_lines',
+        verbose_name='Atividade / plano de ação',
+    )
+    project = models.ForeignKey(
+        ResearchProject, null=True, blank=True,
+        on_delete=models.PROTECT, related_name='budget_lines',
+        verbose_name='Projeto',
+    )
+    action_plan = models.CharField(max_length=40, blank=True, verbose_name='Plano de ação')
+    cost_center = models.CharField(max_length=40, blank=True, verbose_name='Centro de custo')
+    funding_source = models.CharField(max_length=40, blank=True, verbose_name='Fonte de recurso')
+    executing_unit = models.CharField(max_length=20, blank=True, verbose_name='Unidade executora')
+    fiscal_year = models.PositiveIntegerField(null=True, blank=True, verbose_name='Exercício')
+    authorized_amount = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0, verbose_name='Valor autorizado (R$)',
+    )
+    amount_reserved = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0, verbose_name='Reservado (R$)',
+    )
+    amount_consumed = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0, verbose_name='Consumido (R$)',
+    )
+    alert_percent = models.PositiveIntegerField(
+        default=20, verbose_name='Alerta quando o disponível cair abaixo de (%)',
+    )
+    active = models.BooleanField(default=True, verbose_name='Ativa')
+    is_example = models.BooleanField(default=False, verbose_name='Dado de exemplo')
+
+    class Meta:
+        db_table = 'budget_lines'
+        verbose_name = 'Linha orçamentária'
+        verbose_name_plural = 'Linhas orçamentárias'
+        ordering = ['code']
+
+    def __str__(self):
+        return f'{self.code} — {self.name}'
+
+    @property
+    def available(self):
+        from decimal import Decimal
+        bruto = (self.authorized_amount or Decimal('0')) - (
+            self.amount_reserved or Decimal('0')
+        ) - (self.amount_consumed or Decimal('0'))
+        return bruto
+
+    @property
+    def em_alerta(self) -> bool:
+        from decimal import Decimal
+        if not self.authorized_amount:
+            return False
+        limite = self.authorized_amount * Decimal(self.alert_percent) / Decimal('100')
+        return self.available < limite
+
+
+class BudgetMovement(BaseModel):
+    """Lançamento do razão orçamentário. Imutável na prática: só entra movimento novo."""
+
+    class Kind(models.TextChoices):
+        RESERVE = 'RESERVE', 'Reserva'
+        CONSUME = 'CONSUME', 'Consumo (pagamento)'
+        RELEASE = 'RELEASE', 'Liberação'
+
+    line = models.ForeignKey(
+        BudgetLine, on_delete=models.PROTECT,
+        related_name='movements', verbose_name='Linha',
+    )
+    travel_request = models.ForeignKey(
+        TravelRequest, on_delete=models.PROTECT,
+        related_name='budget_movements', verbose_name='Viagem',
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices, verbose_name='Tipo')
+    amount = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Valor (R$)')
+    note = models.CharField(max_length=255, blank=True, verbose_name='Observação')
+    performed_by = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='budget_movements',
+        verbose_name='Executado por',
+    )
+
+    class Meta:
+        db_table = 'budget_movements'
+        verbose_name = 'Movimento orçamentário'
+        verbose_name_plural = 'Movimentos orçamentários'
+        ordering = ['created_at']
+        indexes = [models.Index(fields=['kind'])]
+
+    def __str__(self):
+        return f'{self.get_kind_display()} {self.amount} — {self.line.code}'
+
+
+class IntegrationSlot(BaseModel):
+    """
+    Campo de integração futura (SEI, SIAFI, SAGU, SDP) sem chamada externa.
+    `kind` é texto livre: PROCESSO, EMPENHO, OB, AP, COTA, FONTE_COTA,
+    UNIDADE_EXECUTORA, PLANO_ACAO, CENTRO_CUSTO, ou o que o mapeamento
+    do SDP ainda for nomear. `extra` guarda atributos que ainda não
+    viraram coluna.
+    """
+    travel_request = models.ForeignKey(
+        TravelRequest, on_delete=models.CASCADE,
+        related_name='integration_slots', verbose_name='Viagem',
+    )
+    system = models.CharField(max_length=20, verbose_name='Sistema')
+    kind = models.CharField(max_length=40, verbose_name='Tipo do identificador')
+    value = models.CharField(max_length=255, blank=True, verbose_name='Valor')
+    extra = models.JSONField(default=dict, blank=True, verbose_name='Atributos extras')
+
+    class Meta:
+        db_table = 'integration_slots'
+        verbose_name = 'Referência de integração'
+        verbose_name_plural = 'Referências de integração'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['travel_request', 'system', 'kind'],
+                name='uniq_integracao_por_viagem',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.system}:{self.kind}={self.value}'
+
+
+# Modelos do SDP no mesmo app, para o Django registrá-los.
+from apps.travel_requests import sdp_models  # noqa: E402, F401
+

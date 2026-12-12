@@ -1,56 +1,89 @@
-# SAV — Sistema de Autorização de Viagens (Embrapa)
+# SAGU — Solicitação de Viagens e Gestão de Frotas (Embrapa CNPMF)
 
-Sistema corporativo para gestão completa de solicitações de viagem, aprovações eletrônicas,
-cálculo de diárias e prestação de contas — conforme normas do serviço público federal.
+Sistema da Embrapa Mandioca e Fruticultura (CNPMF) para solicitação de viagem,
+aprovação, diárias, frota e prestação de contas. A interface e as mensagens estão
+em português do Brasil.
 
----
+A análise do que já existia está em [docs/ANALISE_ATUAL.md](docs/ANALISE_ATUAL.md).
+As regras (decreto, SAGU e o que ainda falta do SDP) estão em
+[docs/REQUISITOS.md](docs/REQUISITOS.md).
 
-## Stack Tecnológica
+## Como rodar localmente (sem Docker)
 
-| Camada       | Tecnologia                  | Justificativa |
-|--------------|-----------------------------|---------------|
-| Backend      | Django 5 + DRF              | Maturidade, ORM robusto, admin nativo |
-| Autenticação | JWT (SimpleJWT)             | Stateless, expira em 8h, seguro |
-| Frontend     | React 18 + TypeScript       | Ecossistema corporativo maduro |
-| UI           | Ant Design                  | Componentes prontos para sistemas gov |
-| Estado       | Zustand                     | Simples e performático |
-| Banco        | PostgreSQL 15+              | Integridade referencial, auditoria |
-| Cache/Filas  | Redis 7 + Celery            | Notificações assíncronas por e-mail |
-| Deploy       | Docker Compose              | Reprodutibilidade de ambiente |
-
----
-
-## Configuração Local (Desenvolvimento)
-
-### Pré-requisitos
-- Docker 24+ e Docker Compose 2+
-- Git
-
-### Passos
+É o caminho mais curto para ver o sistema. Exige Python 3.12+ e Node 20+.
 
 ```bash
-# 1. Clone o repositório
-git clone <repo> sav_embrapa
-cd sav_embrapa
+# API
+cd backend
+python3 -m pip install -r requirements.txt
+export DB_ENGINE=sqlite3
+python3 manage.py migrate
+python3 manage.py loaddata fixtures/initial_data.json
+python3 manage.py seed_demo
+python3 manage.py runserver
+```
 
-# 2. Copie e configure as variáveis de ambiente
+```bash
+# Portal, em outro terminal
+cd sav-frontend
+npm install
+npm run dev
+```
+
+Abra http://localhost:5173. A API fica em http://127.0.0.1:8000/api/v1/ e o admin em http://127.0.0.1:8000/admin/.
+
+O `seed_demo` grava só dados de exemplo (`is_example` ou o prefixo `[EXEMPLO]`). Senha de todos: `sav@2026`.
+
+| Usuário | Papel |
+|---|---|
+| `cassio` | Administrador e solicitante de exemplo |
+| `chefe` | Chefia |
+| `sil` | SLT (logística e frota) |
+| `sof` | SOF (orçamento e prestação de contas) |
+| `ordenador` | Ordenador de despesa |
+| `chadm` | CHADM (recurso de veículo) |
+
+Testes:
+
+```bash
+cd backend
+export DB_ENGINE=sqlite3
+python3 -m pytest tests/ -q
+```
+
+Prazo da prestação de contas e alerta de CNH (no servidor, agendar uma vez por dia):
+
+```bash
+python3 manage.py checar_prazos
+python3 manage.py checar_prazos --hoje 2026-12-17
+```
+
+E-mail em desenvolvimento sai no console do `runserver` (`EMAIL_BACKEND` padrão). Para envio real, preencha o SMTP no `.env` a partir de `.env.example`.
+
+## Docker
+
+```bash
 cp .env.example .env
-# Edite .env com suas configurações locais
-
-# 3. Suba todos os serviços
-docker-compose up -d
-
-# 4. Acesse o sistema
-# Frontend: http://localhost:3000
-# API:      http://localhost:8000/api/v1/
-# Admin:    http://localhost:8000/admin/
+docker compose up -d
+docker compose exec backend python manage.py migrate
+docker compose exec backend python manage.py seed_demo
 ```
 
-### Criar superusuário (admin)
+Frontend em http://localhost:3000 e API em http://localhost:8000/api/v1/, conforme o `docker-compose.yml`.
 
-```bash
-docker-compose exec backend python manage.py createsuperuser
-```
+---
+
+## Stack que o código usa
+
+| Camada | Tecnologia |
+|---|---|
+| Backend | Django 5 + Django REST Framework |
+| Autenticação | JWT (SimpleJWT), acesso de 8 h e refresh de 24 h |
+| Frontend | React 19 + Vite (JavaScript) |
+| Banco | SQLite no desenvolvimento local; PostgreSQL no Docker e em produção |
+| Filas | Redis + Celery (notificação por e-mail) |
+
+O desenho antigo previa TypeScript, Ant Design e Zustand. Isso não está neste repositório.
 
 ---
 
@@ -105,30 +138,20 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000
 ```
 sav_embrapa/
 ├── backend/
-│   ├── config/          # Settings, URLs, WSGI
+│   ├── config/              # Settings, URLs, WSGI, Celery
 │   ├── apps/
-│   │   ├── users/           # Perfis e permissões
-│   │   ├── travel_requests/ # Solicitações e autorizações (core)
-│   │   ├── allowances/      # Diárias
-│   │   ├── flights/         # Passagens aéreas
-│   │   ├── accountability/  # Prestação de contas
-│   │   ├── notifications/   # E-mails via Celery
-│   │   └── integrations/    # APIs externas (futuro)
-│   ├── core/            # BaseModel, AuditLog, utils
-│   ├── fixtures/        # Dados iniciais (taxas, configs)
-│   └── tests/           # Testes unitários
-├── frontend/
-│   └── src/
-│       ├── pages/       # Dashboard, Solicitações, Aprovações
-│       ├── services/    # Chamadas API (Axios)
-│       ├── store/       # Zustand
-│       └── types/       # TypeScript interfaces
-├── docker-compose.yml
-└── docs/
-    ├── database_schema.md
-    ├── api_reference.md
-    ├── access_profiles.md
-    └── authorization_flow.md
+│   │   ├── users/           # Perfis, favorecidos, seed de exemplo
+│   │   ├── travel_requests/ # Solicitação, cálculo, fluxo, orçamento, relatórios
+│   │   ├── fleet/           # Veículos, motoristas, agenda, abastecimento
+│   │   ├── accountability/  # Prestação de contas, comprovantes, prazos
+│   │   └── notifications/   # E-mails
+│   ├── core/                # BaseModel, SystemConfig, prazos, auditoria
+│   └── tests/
+├── sav-frontend/            # React + Vite
+├── docs/
+│   ├── ANALISE_ATUAL.md
+│   └── REQUISITOS.md
+└── docker-compose.yml
 ```
 
 ---
@@ -163,14 +186,12 @@ sav_embrapa/
 ## Testes
 
 ```bash
-docker-compose exec backend pytest tests/ -v
+cd backend && DB_ENGINE=sqlite3 python3 -m pytest tests/ -q
 ```
 
-Cobertura mínima implementada:
-- Cálculo de diárias (nacional, internacional, meia, override por destino)
-- Geração e sequência de `request_number`
-- Fluxo completo de status (DRAFT → SUBMITTED → APPROVED)
-- Cancelamento e validações de negócio
+A suíte cobre a tabela de diárias da Embrapa (Deliberação nº 17/2012, valores de 01/05/2025),
+dias úteis da prestação de contas, reserva e consumo orçamentário, cancelamento
+pelo solicitante, CNH vencida, além do fluxo de status e do wizard que já existiam.
 
 ---
 

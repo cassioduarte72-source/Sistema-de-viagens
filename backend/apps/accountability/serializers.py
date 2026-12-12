@@ -1,11 +1,35 @@
 """apps/accountability/serializers.py"""
 from rest_framework import serializers
 from apps.users.serializers import UserProfileSummarySerializer
-from .models import AccountabilityReport, ExpenseItem, AccountabilityRouting
+from .models import AccountabilityReport, ExpenseItem, AccountabilityRouting, ExpenseReceipt
+
+
+def _pagamento(travel):
+    """Forma de pagamento do primeiro favorecido, usada no adiantamento e no acerto."""
+    favorecido = travel.beneficiaries.first()
+    if favorecido is None:
+        return None
+    return {
+        'forma': favorecido.payment_method,
+        'forma_rotulo': favorecido.get_payment_method_display(),
+        'banco': favorecido.bank_info,
+        'pix_tipo': favorecido.pix_key_type,
+        'pix_tipo_rotulo': favorecido.get_pix_key_type_display() if favorecido.pix_key_type else '',
+        'pix_chave': favorecido.pix_key,
+        'pix_titular': favorecido.pix_holder_name,
+        'pix_documento': favorecido.pix_holder_document,
+    }
+
+
+class ExpenseReceiptSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpenseReceipt
+        fields = ['id', 'nome_original', 'arquivo', 'created_at']
 
 
 class ExpenseItemSerializer(serializers.ModelSerializer):
     item_type_display = serializers.CharField(source='get_item_type_display', read_only=True)
+    receipts = ExpenseReceiptSerializer(many=True, read_only=True)
 
     class Meta:
         model = ExpenseItem
@@ -39,10 +63,11 @@ class AccountabilityReportSerializer(serializers.ModelSerializer):
     valor_a_receber = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     def get_trip(self, obj):
-        from datetime import timedelta
-        from core.models import SystemConfig
+        from core.prazos import prazo_prestacao_contas
         t = obj.travel_request
-        prazo = int(SystemConfig.get_value('PCV_DEADLINE_DAYS', '5'))
+        prazo = prazo_prestacao_contas(
+            t.return_date, outra_unidade=bool(t.funded_by_other_unit),
+        ) if t.return_date else None
         return {
             'id': str(t.id),
             'request_number': t.request_number,
@@ -51,7 +76,8 @@ class AccountabilityReportSerializer(serializers.ModelSerializer):
             'objetivo': t.objective,
             'departure_date': t.departure_date,
             'return_date': t.return_date,
-            'vencimento_pcv': (t.return_date + timedelta(days=prazo)) if t.return_date else None,
+            'vencimento_pcv': prazo,
+            'pagamento': _pagamento(t),
             'sei_process': t.sei_process,
             'empenho': t.commitment_number,
         }

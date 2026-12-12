@@ -82,7 +82,7 @@ export default function PrestacaoContas() {
         {elegiveis && elegiveis.length > 0 && (
           <table className="table">
             <thead>
-              <tr><th>Nº</th><th>Roteiro</th><th>Período</th><th>Adiantamento</th><th>PCV</th><th></th></tr>
+              <tr><th>Nº</th><th>Roteiro</th><th>Período</th><th>Prazo da PCV</th><th>Adiantamento</th><th>PCV</th><th></th></tr>
             </thead>
             <tbody>
               {elegiveis.map((r) => (
@@ -90,6 +90,7 @@ export default function PrestacaoContas() {
                   <td className="mono">{r.request_number}</td>
                   <td>{r.roteiro || '—'}</td>
                   <td className="mono">{fmt(r.departure_date)} – {fmt(r.return_date)}</td>
+                  <td className="mono">{fmt(r.vencimento_pcv)}</td>
                   <td className="mono">{money(r.adiantamento)}</td>
                   <td>{r.pcv_status
                     ? <span className="status" data-s={r.pcv_status}>{r.pcv_status}</span>
@@ -132,6 +133,7 @@ export default function PrestacaoContas() {
             <dt>Favorecido</dt><dd>{pcv.trip.favorecido}</dd>
             <dt>Roteiro</dt><dd>{pcv.trip.roteiro || '—'}</dd>
             <dt>Período</dt><dd className="mono">{fmt(pcv.trip.departure_date)} a {fmt(pcv.trip.return_date)}</dd>
+            <dt>Prazo (fim + 5 dias úteis)</dt><dd className="mono">{fmt(pcv.trip.vencimento_pcv)}</dd>
             <dt>Objetivo</dt><dd>{pcv.trip.objetivo || '—'}</dd>
             {pcv.trip.sei_process && (<><dt>Processo SEI</dt><dd className="mono">{pcv.trip.sei_process}</dd></>)}
             {pcv.trip.empenho && (<><dt>Empenho</dt><dd className="mono">{pcv.trip.empenho}</dd></>)}
@@ -151,7 +153,24 @@ export default function PrestacaoContas() {
                   <td>{it.description}</td>
                   <td className="mono">{money(it.proven_value)}</td>
                   <td className="mono">{money(it.approved_value)}</td>
-                  {editavel && <td><button className="btn danger" onClick={() => removerDespesa(it.id)}>✕</button></td>}
+                  {editavel && (
+                    <td>
+                      <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" title="Anexar comprovante"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setBusy(true);
+                          api.enviarComprovante(it.id, file)
+                            .then(recarregar)
+                            .catch((err) => setError(firstError(err)))
+                            .finally(() => setBusy(false));
+                        }} />
+                      {(it.receipts || []).map((rc) => (
+                        <div key={rc.id} className="hint">{rc.nome_original}</div>
+                      ))}
+                      <button className="btn danger" onClick={() => removerDespesa(it.id)}>✕</button>
+                    </td>
+                  )}
                 </tr>
               ))}
               {pcv.expense_items.length === 0 && (
@@ -189,6 +208,10 @@ export default function PrestacaoContas() {
             <dt>Total de Diárias</dt><dd className="mono">{money(pcv.total_diarias)}</dd>
             <dt>Total Despesas Aprovadas</dt><dd className="mono">{money(pcv.total_despesas_aprovadas)}</dd>
             <dt>Valor Total da Viagem</dt><dd className="mono"><strong>{money(pcv.valor_total_viagem)}</strong></dd>
+            <dt>Pagamento do favorecido</dt>
+            <dd>{pcv.trip.pagamento?.forma === 'PIX'
+              ? `PIX ${pcv.trip.pagamento.pix_tipo_rotulo || pcv.trip.pagamento.pix_tipo}: ${pcv.trip.pagamento.pix_chave} — ${pcv.trip.pagamento.pix_titular} (${pcv.trip.pagamento.pix_documento})`
+              : `Conta bancária${pcv.trip.pagamento?.banco ? ` — ${pcv.trip.pagamento.banco}` : ''}`}</dd>
             <dt>Adiantamento Realizado</dt>
             <dd>
               {editavel ? (
@@ -199,8 +222,8 @@ export default function PrestacaoContas() {
           </dl>
           <div className="total-bar">
             {Number(pcv.valor_a_devolver) > 0
-              ? <>A devolver à Embrapa <strong>{money(pcv.valor_a_devolver)}</strong></>
-              : <>A receber da Embrapa <strong>{money(pcv.valor_a_receber)}</strong></>}
+              ? <>A devolver à Embrapa, via GRU <strong>{money(pcv.valor_a_devolver)}</strong></>
+              : <>Complementação a receber da Embrapa <strong>{money(pcv.valor_a_receber)}</strong></>}
           </div>
           {pcv.commitment_number && (
             <p className="hint" style={{ marginTop: 8 }}>Nota de Empenho (PCV): <strong className="mono">{pcv.commitment_number}</strong></p>
@@ -226,14 +249,69 @@ export default function PrestacaoContas() {
         )}
       </div>
 
+      <div className="card block">
+        <h3>Relatório de viagem e bilhetes</h3>
+        <div className="field" style={{ maxWidth: 280 }}>
+          <label>Número do relatório</label>
+          <input defaultValue={pcv.report_number || ''} className="mono"
+            onBlur={(e) => api.updatePcv(pcv.id, { report_number: e.target.value })} />
+        </div>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+          <input type="checkbox" defaultChecked={!!pcv.report_delivered}
+            onChange={(e) => api.updatePcv(pcv.id, { report_delivered: e.target.checked })} />
+          Relatório de viagem entregue
+        </label>
+        <BilhetesViagem viagemId={pcv.travel_request} />
+      </div>
+
       {editavel && (
-        <div className="wiz-actions" style={{ marginTop: 16 }}>
-          <span />
-          <button className="btn" disabled={busy} onClick={enviar}>
-            {busy ? 'Enviando…' : 'Enviar prestação de contas'}
-          </button>
+        <div className="card block">
+          <h3>Somente diárias</h3>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="checkbox" checked={!!pcv.somente_diarias}
+              onChange={(e) => api.updatePcv(pcv.id, { somente_diarias: e.target.checked }).then(recarregar)} />
+            Não houve despesa além das diárias. Vou juntar um despacho no lugar dos comprovantes.
+          </label>
+          {pcv.somente_diarias && (
+            <div className="field" style={{ marginTop: 8 }}>
+              <label>Despacho</label>
+              <textarea defaultValue={pcv.declaracao || ''} rows={3}
+                onBlur={(e) => api.updatePcv(pcv.id, { declaracao: e.target.value }).then(recarregar)} />
+            </div>
+          )}
+          <div className="wiz-actions" style={{ marginTop: 16 }}>
+            <span />
+            <button className="btn" disabled={busy} onClick={enviar}>
+              {busy ? 'Enviando…' : 'Enviar prestação de contas'}
+            </button>
+          </div>
         </div>
       )}
     </>
+  );
+}
+
+function BilhetesViagem({ viagemId }) {
+  const [rts, setRts] = useState([]);
+  useEffect(() => {
+    if (!viagemId) return;
+    api.listarRts().then((lista) => setRts(lista.filter((r) => r.travel_request === viagemId))).catch(() => {});
+  }, [viagemId]);
+  if (!rts.length) return <p className="hint">Nenhum bilhete nesta viagem.</p>;
+  return (
+    <table className="table">
+      <thead><tr><th>Trecho</th><th>Bilhete</th><th>Não utilizado</th></tr></thead>
+      <tbody>
+        {rts.map((r) => (
+          <tr key={r.id}>
+            <td>{r.origin_airport} → {r.destination_airport}</td>
+            <td>{r.ticket_number || r.ticket_status}</td>
+            <td>
+              <input type="checkbox" checked={!!r.unused} onChange={(e) => api.atualizarRt(r.id, { unused: e.target.checked })} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

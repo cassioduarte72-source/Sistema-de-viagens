@@ -66,36 +66,17 @@ def notify_decision_made(self, travel_request_id: str, decision: str):
             'requester', 'destination'
         ).get(id=travel_request_id)
 
-        decision_text = 'APROVADA' if decision == 'APPROVED' else 'REJEITADA'
-        emoji = '✅' if decision == 'APPROVED' else '❌'
-
-        # Busca justificativa em caso de rejeição
-        justification = ''
-        if decision == 'REJECTED':
+        from apps.notifications.servico import disparar
+        if decision == 'APPROVED':
+            disparar('av_autorizada', travel, marcador='aprovada')
+        else:
+            motivo = ''
             auth = travel.authorizations.filter(
                 decision=TravelAuthorization.DecisionChoices.REJECTED
             ).last()
             if auth:
-                justification = f'\n\nJustificativa: {auth.justification}'
-
-        subject = (
-            f'[SAV Embrapa] {emoji} Solicitação {travel.request_number} — {decision_text}'
-        )
-        message = (
-            f'Prezado(a) {travel.requester.full_name},\n\n'
-            f'Sua solicitação de viagem {travel.request_number} para {travel.destination} '
-            f'foi {decision_text}.{justification}\n\n'
-            f'Acesse o SAV para mais detalhes: {settings.FRONTEND_URL}/travel-requests/{travel.id}\n\n'
-            f'Atenciosamente,\nSistema de Autorização de Viagens — Embrapa'
-        )
-
-        send_mail(
-            subject=subject,
-            message=message,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[travel.requester.email],
-            fail_silently=False,
-        )
+                motivo = auth.justification
+            disparar('sv_reprovada', travel, marcador='reprovada', motivo=motivo)
 
     except Exception as exc:
         logger.error(f'Erro ao notificar solicitante: {exc}', exc_info=True)
@@ -112,27 +93,9 @@ def notify_av_ready(self, travel_request_id: str):
     try:
         from apps.travel_requests.models import TravelRequest
         travel = TravelRequest.objects.select_related('requester').get(id=travel_request_id)
-        recipients = [travel.requester.email] + [
-            b.email for b in travel.beneficiaries.all() if b.email
-        ]
-        recipients = list({r for r in recipients if r})
-        if not recipients:
-            return
-        message = (
-            'Prezado(a),\n\n'
-            f'A Autorização de Viagem {travel.request_number} está pronta.\n'
-            f'Processo SEI: {travel.sei_process or "—"}\n'
-            f'Período: {travel.departure_date} a {travel.return_date}\n\n'
-            f'Acesse o SAV: {settings.FRONTEND_URL}\n\n'
-            '[TEXTO PADRÃO A DEFINIR]\n\n'
-            'Atenciosamente,\nSistema de Autorização de Viagens — Embrapa'
-        )
-        send_mail(
-            subject=f'[SAV Embrapa] Autorização de Viagem pronta — {travel.request_number}',
-            message=message, from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=recipients, fail_silently=True,
-        )
-        logger.info(f'E-mail "AV pronta" enviado — {travel.request_number}')
+        from apps.notifications.servico import disparar
+        disparar('av_autorizada', travel, marcador='aprovada')
+        logger.info(f'Aviso de AV conferido — {travel.request_number}')
     except Exception as exc:
         logger.error(f'Erro ao notificar AV pronta: {exc}', exc_info=True)
         raise self.retry(exc=exc)
@@ -140,44 +103,10 @@ def notify_av_ready(self, travel_request_id: str):
 
 @shared_task
 def notify_pending_accountability():
-    """
-    Tarefa periódica (diária) que notifica sobre prestações de contas pendentes.
-    Disparada via Celery Beat conforme configurado em settings.
-    """
-    from apps.travel_requests.models import TravelRequest
-    from datetime import date, timedelta
-
-    # Viagens aprovadas que já retornaram há mais de 5 dias sem prestação de contas
-    cutoff_date = date.today() - timedelta(days=5)
-    overdue = TravelRequest.objects.filter(
-        status=TravelRequest.StatusChoices.APPROVED,
-        return_date__lte=cutoff_date,
-    ).select_related('requester').exclude(
-        accountability_report__isnull=False
-    )
-
-    count = 0
-    for travel in overdue:
-        try:
-            send_mail(
-                subject=f'[SAV Embrapa] Prestação de Contas Pendente — {travel.request_number}',
-                message=(
-                    f'Prezado(a) {travel.requester.full_name},\n\n'
-                    f'A prestação de contas da viagem {travel.request_number} '
-                    f'(retorno em {travel.return_date}) ainda não foi enviada.\n\n'
-                    f'Por favor, acesse o SAV e registre suas despesas: '
-                    f'{settings.FRONTEND_URL}/accountability\n\n'
-                    f'Atenciosamente,\nSistema de Autorização de Viagens — Embrapa'
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[travel.requester.email],
-                fail_silently=True,
-            )
-            count += 1
-        except Exception as e:
-            logger.error(f'Erro ao notificar prestação de contas: {e}')
-
-    logger.info(f'Notificações de PC pendente enviadas: {count}')
+    """Tarefa periódica. Usa os avisos de prazo configurados e não repete o mesmo ciclo."""
+    from apps.notifications.servico import processar_prazos
+    count = processar_prazos()
+    logger.info(f'Avisos por prazo enviados: {count}')
     return count
 
 
@@ -189,25 +118,16 @@ def notify_status_changed(self, travel_request_id: str, new_status: str, observa
     """
     try:
         from apps.travel_requests.models import TravelRequest
-        from apps.travel_requests.views import SAGU_STATUS_LABELS
         travel = TravelRequest.objects.select_related('requester', 'destination').get(
             id=travel_request_id
         )
-        label = SAGU_STATUS_LABELS.get(new_status, new_status)
-        obs = f'\n\nObservação: {observation}' if observation else ''
-        send_mail(
-            subject=f'[SAV Embrapa] Viagem {travel.request_number} — situação: {label}',
-            message=(
-                f'Prezado(a) {travel.requester.full_name},\n\n'
-                f'A situação da sua viagem {travel.request_number} para {travel.destination} '
-                f'foi alterada para: {label}.{obs}\n\n'
-                f'Acesse o SAV: {settings.FRONTEND_URL}/travel-requests/{travel.id}\n\n'
-                f'Atenciosamente,\nSistema de Autorização de Viagens — Embrapa'
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[travel.requester.email],
-            fail_silently=False,
-        )
+        from apps.notifications.servico import disparar
+        if new_status == 'APPROVED':
+            disparar('av_autorizada', travel, marcador='aprovada')
+        elif new_status == 'REJECTED':
+            disparar('sv_reprovada', travel, marcador='reprovada', motivo=observation)
+        else:
+            disparar(f'situacao:{new_status}', travel, marcador=new_status, motivo=observation)
     except Exception as exc:
         logger.error(f'Erro ao notificar mudança de status: {exc}', exc_info=True)
         raise self.retry(exc=exc)

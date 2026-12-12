@@ -12,6 +12,20 @@ import CaixaSLT from './components/CaixaSLT';
 import CaixaSOF from './components/CaixaSOF';
 import PrestacaoContas from './components/PrestacaoContas';
 import AnalisePCV from './components/AnalisePCV';
+import CaixaChefia from './components/CaixaChefia';
+import AgendaFrota from './components/AgendaFrota';
+import Cadastros from './components/Cadastros';
+import Painel from './components/Painel';
+import Passagens from './components/Passagens';
+import ConciliacaoSagu from './components/ConciliacaoSagu';
+import IntegracaoSei from './components/IntegracaoSei';
+import Relatorios from './components/Relatorios';
+import Configuracao from './components/Configuracao';
+import Alcadas from './components/Alcadas';
+import Manutencao from './components/Manutencao';
+import Impressao from './components/Impressao';
+import Notificacoes from './components/Notificacoes';
+import Envios from './components/Envios';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -41,7 +55,7 @@ export default function App() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand">SAV<small>Autorização de Viagens · CNPMF</small></div>
+        <div className="brand">SAGU<small>Solicitação de Viagens e Gestão de Frotas · CNPMF</small></div>
         <nav>
           <button className={`navlink ${view.name === 'mine' ? 'active' : ''}`}
             onClick={() => setView({ name: 'mine' })}>Minhas viagens</button>
@@ -60,6 +74,58 @@ export default function App() {
           {(user.profile_role === 'FINANCE' || user.profile_role === 'ADMIN') && (
             <button className={`navlink ${view.name === 'analise-pcv' ? 'active' : ''}`}
               onClick={() => setView({ name: 'analise-pcv' })}>Análise de PCV</button>
+          )}
+          {['SUPERVISOR', 'DIRECTOR', 'ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'caixa' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'caixa' })}>Caixa de aprovação</button>
+          )}
+          {['SIL', 'ADMIN', 'CHADM', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'agenda' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'agenda' })}>Agenda da frota</button>
+          )}
+          {['ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'cadastros' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'cadastros' })}>Cadastros</button>
+          )}
+          {['FINANCE', 'ADMIN', 'DIRECTOR', 'SIL', 'SUPERVISOR'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'painel' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'painel' })}>Painel</button>
+          )}
+          {['FINANCE', 'ADMIN', 'SIL'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'passagens' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'passagens' })}>Passagens e faturas</button>
+          )}
+          {['FINANCE', 'ADMIN'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'conciliacao' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'conciliacao' })}>Conciliação SAGU</button>
+          )}
+          {['ADMIN', 'SIL', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'sei' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'sei' })}>Integração SEI</button>
+          )}
+          {['FINANCE', 'ADMIN', 'DIRECTOR', 'SIL', 'SUPERVISOR'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'relatorios' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'relatorios' })}>Relatórios</button>
+          )}
+          {['ADMIN', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'configuracao' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'configuracao' })}>Configuração</button>
+          )}
+          {['ADMIN', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'notificacoes' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'notificacoes' })}>Notificações</button>
+          )}
+          {['ADMIN', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'envios' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'envios' })}>Envios de e-mail</button>
+          )}
+          {['ADMIN', 'FINANCE', 'DIRECTOR'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'alcadas' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'alcadas' })}>Alçadas</button>
+          )}
+          {['SIL', 'ADMIN', 'CHADM', 'FINANCE'].includes(user.profile_role) && (
+            <button className={`navlink ${view.name === 'manutencao' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'manutencao' })}>Manutenção</button>
           )}
         </nav>
         <div className="spacer" />
@@ -100,9 +166,33 @@ export default function App() {
         )}
         {view.name === 'pcv' && <PrestacaoContas />}
         {view.name === 'analise-pcv' && <AnalisePCV />}
+        {view.name === 'caixa' && (
+          <CaixaChefia onOpen={(id) => setView({ name: 'detail', id, from: 'caixa' })} />
+        )}
+        {view.name === 'agenda' && <AgendaFrota />}
+        {view.name === 'cadastros' && <Cadastros />}
+        {view.name === 'painel' && <Painel />}
+        {view.name === 'passagens' && <Passagens />}
+        {view.name === 'conciliacao' && <ConciliacaoSagu />}
+        {view.name === 'sei' && (
+          <IntegracaoSei onOpen={(id) => setView({ name: 'detail', id, from: 'sei' })} />
+        )}
+        {view.name === 'relatorios' && (
+          <Relatorios onImpressao={(tipo) => setView({ name: 'impressao', tipo })} />
+        )}
+        {view.name === 'configuracao' && <Configuracao />}
+        {view.name === 'notificacoes' && (
+          <Notificacoes onEnvios={() => setView({ name: 'envios' })} />
+        )}
+        {view.name === 'envios' && <Envios />}
+        {view.name === 'alcadas' && <Alcadas />}
+        {view.name === 'manutencao' && <Manutencao />}
+        {view.name === 'impressao' && (
+          <Impressao tipo={view.tipo} onBack={() => setView({ name: 'relatorios' })} />
+        )}
         {view.name === 'detail' && (
           <TripDetail tripId={view.id} user={user}
-            onBack={() => setView({ name: ['slt', 'sof'].includes(view.from) ? view.from : 'mine' })} />
+            onBack={() => setView({ name: ['slt', 'sof', 'caixa'].includes(view.from) ? view.from : 'mine' })} />
         )}
       </main>
     </div>
