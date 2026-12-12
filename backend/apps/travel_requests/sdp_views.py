@@ -22,6 +22,32 @@ from .sdp_servico import (
 class SdpViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
 
+    @action(detail=False, methods=['get', 'put'], url_path='mapa-rotulos')
+    def mapa_rotulos(self, request):
+        from .sdp_preenchimento import resposta_mapa, salvar_mapa_rotulos
+        if request.method == 'PUT':
+            if request.user.profile.profile_role not in ('ADMIN', 'FINANCE'):
+                return Response(
+                    {'detail': 'Acesso restrito à configuração.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            try:
+                salvar_mapa_rotulos(request.data.get('mapa'))
+            except ValueError as exc:
+                return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(resposta_mapa())
+
+    @action(detail=False, methods=['post'], url_path='restaurar-mapa-rotulos')
+    def restaurar_mapa(self, request):
+        from .sdp_preenchimento import resposta_mapa, restaurar_mapa_rotulos
+        if request.user.profile.profile_role not in ('ADMIN', 'FINANCE'):
+            return Response(
+                {'detail': 'Acesso restrito à configuração.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        restaurar_mapa_rotulos()
+        return Response(resposta_mapa())
+
     @action(detail=False, methods=['get'], url_path='fases')
     def fases(self, request):
         return Response([{'codigo': k, 'rotulo': v} for k, v in ROTULOS_SV.items()])

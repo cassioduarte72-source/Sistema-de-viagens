@@ -376,6 +376,32 @@ class TravelRequestSaguActionsMixin:
             'favorecidos': beneficiaries,
         })
 
+    @action(detail=True, methods=['get'], url_path='sdp-nova-sv')
+    def sdp_nova_sv(self, request, pk=None):
+        """Payload da tela Nova SV, pronto para o favorito colar no SDP legado."""
+        from .sdp_preenchimento import montar_payload_nova_sv, texto_area_transferencia, PREFIXO
+        travel = self.get_object()
+        payload = montar_payload_nova_sv(travel)
+        return Response({
+            'prefixo': PREFIXO,
+            'payload': payload,
+            'texto': texto_area_transferencia(payload),
+        })
+
+    @action(detail=True, methods=['post'], url_path='numero-sv-sdp')
+    def numero_sv_sdp(self, request, pk=None):
+        """Grava o número UNIDADE-NNNNNN/AAAA copiado da SV depois do Encaminhar."""
+        from .sdp_preenchimento import registrar_numero_sv_sdp
+        travel = self.get_object()
+        try:
+            registrar_numero_sv_sdp(travel, request.data.get('numero_sv_sdp', ''))
+        except ValueError as exc:
+            return Response({'numero_sv_sdp': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'numero_sv_sdp': travel.numero_sv_sdp,
+            'numero_sv_sdp_em': travel.numero_sv_sdp_em,
+        })
+
 
 # aplica o mixin ao viewset já registrado
 

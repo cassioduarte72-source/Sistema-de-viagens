@@ -78,6 +78,13 @@ export const api = {
   cancelTrip: (id) => request(`/travel-requests/${id}/cancel/`, { method: 'POST' }),
   statusHistory: (id) => request(`/travel-requests/${id}/status-history/`),
   sdpTranscript: (id) => request(`/travel-requests/${id}/sdp-transcript/`),
+  sdpNovaSv: (id) => request(`/travel-requests/${id}/sdp-nova-sv/`),
+  registrarNumeroSv: (id, numero) => request(`/travel-requests/${id}/numero-sv-sdp/`, {
+    method: 'POST', body: { numero_sv_sdp: numero },
+  }),
+  mapaRotulos: () => request('/sdp/mapa-rotulos/'),
+  salvarMapaRotulos: (mapa) => request('/sdp/mapa-rotulos/', { method: 'PUT', body: { mapa } }),
+  restaurarMapaRotulos: () => request('/sdp/restaurar-mapa-rotulos/', { method: 'POST', body: {} }),
   sltInbox: () => request('/travel-requests/slt-inbox/'),
   concluirSdp: (id) => request(`/travel-requests/${id}/concluir-sdp/`, { method: 'POST' }),
   informarSei: (id, sei) =>

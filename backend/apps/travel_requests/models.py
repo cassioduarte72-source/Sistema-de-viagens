@@ -273,6 +273,15 @@ class TravelRequest(BaseModel):
         max_length=25, blank=True, verbose_name='Número SDP',
         help_text='Formato UNIDADE-NNNNNN/AAAA, ex.: CNPMF-000004/2026.',
     )
+    # Número da SV no SDP legado da Sede, colado pela pessoa depois de
+    # encaminhar a tela Nova SV. Não é o contador interno (sdp_number).
+    numero_sv_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da SV no SDP',
+        help_text='Formato UNIDADE-NNNNNN/AAAA, ex.: CNPMF-000004/2026.',
+    )
+    numero_sv_sdp_em = models.DateTimeField(
+        null=True, blank=True, verbose_name='Número da SV registrado em',
+    )
     complement_of = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='complements', verbose_name='Complementação de',

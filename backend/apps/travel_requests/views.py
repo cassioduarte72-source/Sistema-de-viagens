@@ -64,7 +64,10 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
     permission_classes = [IsAuthenticated, TravelRequestPermission]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = TravelRequestFilter
-    search_fields = ['request_number', 'requester__full_name', 'destination__city', 'objective']
+    search_fields = [
+        'request_number', 'requester__full_name', 'destination__city', 'objective',
+        'numero_sv_sdp',
+    ]
     ordering_fields = ['created_at', 'departure_date', 'status', 'estimated_daily_total']
     ordering = ['-created_at']
 

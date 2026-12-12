@@ -1,7 +1,7 @@
 /**
  * TripDetail.jsx — Detalhe da viagem: blocos como no SAGU (informações gerais,
  * favorecidos com totais, histórico de status) e o botão "Copiar para o SDP",
- * que leva a transcrição já ordenada para a área de transferência.
+ * que copia o pacote da tela Nova SV para o favorito preencher.
  */
 import { useEffect, useState } from 'react';
 import { api, firstError } from '../api';
@@ -12,50 +12,16 @@ const fmt = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR') : 
 const money = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-function transcriptToText(t) {
-  const lines = [
-    `SAV ${t.numero_sav} — ${t.status_sagu}`,
-    t.processo_sei ? `Processo SEI: ${t.processo_sei}` : null,
-    t.empenho ? `Empenho: ${t.empenho}${t.valor_empenhado ? ` — ${money(t.valor_empenhado)}` : ''}` : null,
-    `Solicitante: ${t.solicitante}`,
-    `Meio de transporte: ${t.meio_transporte || '—'}`,
-    `Roteiro: ${t.roteiro}`,
-    `Período: ${fmt(t.saida)} a ${fmt(t.retorno)}`,
-    `Descrição: ${t.descricao || '—'}`,
-    t.observacoes ? `Observações: ${t.observacoes}` : null,
-    `Ônus: ${t.onus}`,
-    t.atividade
-      ? `Atividade (recurso): ${t.atividade.codigo} — ${t.atividade.titulo} (saldo ${money(t.atividade.saldo)})`
-      : null,
-    '',
-    '── FAVORECIDOS ──',
-  ].filter(Boolean);
-  t.favorecidos.forEach((f, i) => {
-    lines.push(
-      `${i + 1}. ${f.favorecido_nome} (${f.favorecido_tipo})`,
-      `   Período: ${fmt(f.periodo.inicio)} a ${fmt(f.periodo.fim)} | Cidade: ${f.cidade || '—'}`,
-      `   Diárias: ${f.qtde_diarias} × ${money(f.valor_diaria)} = ${money(f.total)}`,
-    );
-  });
-  if (t.adiantamentos?.length) {
-    lines.push('', '── OUTROS ADIANTAMENTOS ──');
-    t.adiantamentos.forEach((a) =>
-      lines.push(`   ${a.natureza}: ${money(a.valor)}${a.justificativa ? ` — ${a.justificativa}` : ''}`));
-  }
-  lines.push(
-    '',
-    `Total diárias: ${money(t.total_diarias)}`,
-    `Total adiantamentos: ${money(t.total_adiantamentos)}`,
-    `CUSTO TOTAL DA VIAGEM: ${money(t.total_geral)}`,
-  );
-  return lines.join('\n');
-}
-
-export default function TripDetail({ tripId, user, onBack }) {
+export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
   const [trip, setTrip] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [pacote, setPacote] = useState(null);
+  const [textoManual, setTextoManual] = useState('');
+  const [numeroDigitado, setNumeroDigitado] = useState(null);
+  const [numeroMsg, setNumeroMsg] = useState('');
+  const numeroSv = numeroDigitado ?? trip?.numero_sv_sdp ?? '';
   const [acaoMsg, setAcaoMsg] = useState('');
   const [paisPassaporte, setPaisPassaporte] = useState('Portugal');
   const [sei, setSei] = useState('');
@@ -102,12 +68,30 @@ export default function TripDetail({ tripId, user, onBack }) {
   }
 
   async function copySdp() {
+    setError('');
     try {
-      const t = await api.sdpTranscript(tripId);
-      await navigator.clipboard.writeText(transcriptToText(t));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      const r = await api.sdpNovaSv(tripId);
+      setPacote(r.payload);
+      try {
+        await navigator.clipboard.writeText(r.texto);
+        setTextoManual('');
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      } catch {
+        setTextoManual(r.texto);
+        setCopied(false);
+      }
     } catch (e) { setError(firstError(e)); }
+  }
+
+  async function salvarNumero() {
+    setNumeroMsg('');
+    try {
+      const r = await api.registrarNumeroSv(tripId, numeroSv.trim());
+      setNumeroDigitado(r.numero_sv_sdp || '');
+      setTrip(await api.trip(tripId));
+      setNumeroMsg(r.numero_sv_sdp ? 'Número da SV registrado.' : 'Número da SV removido.');
+    } catch (e) { setNumeroMsg(firstError(e)); }
   }
 
   async function concluirSdp() {
@@ -148,9 +132,10 @@ export default function TripDetail({ tripId, user, onBack }) {
             <button className="btn" onClick={encaminhar}>Encaminhar ao SLT</button>
           )}
           <button className="btn ghost" onClick={() => setShowAV(true)}>Autorização de Viagem (AV)</button>
-          <button className="btn ghost" onClick={copySdp}>
+          <button className="btn ghost" id="copiar-sdp" onClick={copySdp}>
             {copied ? 'Copiado ✓' : 'Copiar para o SDP'}
           </button>
+          <button className="btn quiet" type="button" onClick={onPreenchimento}>Como preencher no SDP</button>
           {isSLT && trip.status === 'SUBMITTED' && (
             <button className="btn" onClick={concluirSdp}>Marcar como lançada no SDP</button>
           )}
@@ -205,6 +190,22 @@ export default function TripDetail({ tripId, user, onBack }) {
           }}>Pedir passaporte</button>
         </div>
       </div>
+
+      {(pacote || textoManual) && (
+        <div className="alert warn" role="status">
+          <strong>{copied ? 'Copiado.' : 'Pacote pronto.'}</strong>{' '}
+          Abra a tela Nova SV no SDP e clique no favorito “Preencher Nova SV do SDP”.
+          Confira os campos amarelos. O que faltar fica vermelho. Você mesmo clica em Encaminhar.
+          Depois cole o número da SV (exemplo CNPMF-000004/2026) no campo abaixo.
+          {pacote?.avisos?.length > 0 && <div style={{ marginTop: 8 }}>{pacote.avisos.join(' ')}</div>}
+          {textoManual && (
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="texto-sdp">O navegador não deixou copiar. Selecione e copie este texto:</label>
+              <textarea id="texto-sdp" rows={3} readOnly value={textoManual} />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="blocks">
         {/* Painel de como o SLT recebe as informações para lançar no SDP */}
@@ -277,6 +278,21 @@ export default function TripDetail({ tripId, user, onBack }) {
           <div className="total-bar">
             Diárias {money(trip.total_beneficiaries_value)} + Adiantamentos {money(trip.advances_total)} ={' '}
             <strong>Custo total {money(Number(trip.total_beneficiaries_value) + Number(trip.advances_total || 0))}</strong>
+          </div>
+
+          <div className="field" style={{ maxWidth: 520, marginTop: 16 }}>
+            <label htmlFor="numero-sv-sdp">Número da SV no SDP</label>
+            <span className="hint">Depois de encaminhar no SDP, cole o número. Formato UNIDADE-NNNNNN/AAAA, exemplo CNPMF-000004/2026.</span>
+            <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input id="numero-sv-sdp" className="mono" value={numeroSv}
+                onChange={(e) => setNumeroDigitado(e.target.value)} placeholder="CNPMF-000004/2026"
+                style={{ maxWidth: 240 }} />
+              <button className="btn" type="button" onClick={salvarNumero}>Registrar número</button>
+            </span>
+            {trip.numero_sv_sdp_em && (
+              <span className="hint">Registrado em {new Date(trip.numero_sv_sdp_em).toLocaleString('pt-BR')}.</span>
+            )}
+            {numeroMsg && <span className="hint">{numeroMsg}</span>}
           </div>
         </div>
 

@@ -11,11 +11,17 @@ export default function Configuracao() {
   const [sirh, setSirh] = useState(null);
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
+  const [mapaTexto, setMapaTexto] = useState('');
+  const [mapaPersonalizado, setMapaPersonalizado] = useState(false);
 
   function carregar() {
     api.diariasConfig().then(setDiarias).catch((e) => setErro(firstError(e)));
     api.objetivos().then(setObjetivos).catch(() => {});
     api.sirh().then(setSirh).catch(() => {});
+    api.mapaRotulos().then((r) => {
+      setMapaTexto(JSON.stringify(r.mapa, null, 2));
+      setMapaPersonalizado(Boolean(r.personalizado));
+    }).catch(() => {});
   }
   useEffect(carregar, []);
 
@@ -37,10 +43,37 @@ export default function Configuracao() {
     } catch (e) { setErro(firstError(e)); }
   }
 
+  async function salvarMapa() {
+    setErro('');
+    let mapa;
+    try {
+      mapa = JSON.parse(mapaTexto);
+    } catch {
+      setErro('O mapa não é um JSON válido.');
+      return;
+    }
+    try {
+      const r = await api.salvarMapaRotulos(mapa);
+      setMapaTexto(JSON.stringify(r.mapa, null, 2));
+      setMapaPersonalizado(Boolean(r.personalizado));
+      setMsg('Mapa de rótulos salvo. Arraste de novo o favorito na página Preenchimento no SDP.');
+    } catch (e) { setErro(firstError(e)); }
+  }
+
+  async function restaurarMapa() {
+    setErro('');
+    try {
+      const r = await api.restaurarMapaRotulos();
+      setMapaTexto(JSON.stringify(r.mapa, null, 2));
+      setMapaPersonalizado(false);
+      setMsg('Mapa de rótulos voltou ao padrão. Arraste o favorito de novo.');
+    } catch (e) { setErro(firstError(e)); }
+  }
+
   return (
     <>
       <h1 className="page-title">Configuração</h1>
-      <p className="page-sub">Objetivos de viagem, tabela de diárias e importação do SIRH.</p>
+      <p className="page-sub">Objetivos de viagem, tabela de diárias, rótulos do SDP e importação do SIRH.</p>
       {erro && <div className="alert error">{erro}</div>}
       {msg && <div className="alert warn">{msg}</div>}
       <div className="card block">
@@ -64,6 +97,26 @@ export default function Configuracao() {
           </div>
         ))}
         <button className="btn" onClick={salvarDiarias}>Salvar diárias</button>
+      </div>
+      <div className="card block">
+        <h3>Rótulos da tela Nova SV</h3>
+        <p className="hint">
+          Cada campo lista os textos que o favorito procura na tela do SDP
+          (rótulo, célula anterior, placeholder ou title).
+          Em <span className="mono">seletores</span> dá para colocar um seletor CSS quando o HTML real for conhecido,
+          por exemplo <span className="mono">input[name=matricula]</span>.
+          Lista vazia desliga o campo. {mapaPersonalizado ? 'Há um mapa personalizado.' : 'Está no mapa padrão.'}
+          {' '}Depois de salvar, abra Preenchimento no SDP e arraste o favorito outra vez.
+        </p>
+        <div className="field">
+          <label htmlFor="mapa-rotulos">Mapa (JSON)</label>
+          <textarea id="mapa-rotulos" rows={16} className="mono" value={mapaTexto}
+            onChange={(e) => setMapaTexto(e.target.value)} spellCheck={false} />
+        </div>
+        <button className="btn" type="button" onClick={salvarMapa}>Salvar mapa</button>
+        <button className="btn ghost" type="button" style={{ marginLeft: 8 }} onClick={restaurarMapa}>
+          Restaurar padrão
+        </button>
       </div>
       <div className="card block">
         <h3>SIRH</h3>
