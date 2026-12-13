@@ -38,6 +38,7 @@ from apps.travel_requests.sdp_views import (
 )
 from apps.users.views import FavorecidoViewSet, FornecedorViewSet
 from apps.notifications.views import AvisoViewSet, EnvioViewSet
+from apps.travel_requests.grupos_api import GrupoViagemViewSet
 from apps.fleet.views import FuelingViewSet
 
 router = DefaultRouter()
@@ -76,6 +77,7 @@ router.register(r'impostos', TaxParameterViewSet, basename='imposto')
 router.register(r'passaportes', PassportViewSet, basename='passaporte')
 router.register(r'avisos', AvisoViewSet, basename='aviso')
 router.register(r'envios', EnvioViewSet, basename='envio')
+router.register(r'grupos', GrupoViagemViewSet, basename='grupo')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

@@ -109,6 +109,8 @@ class TravelRequest(BaseModel):
         # Código com 20 caracteres (limite da coluna). Rótulo do SAGU.
         CANCELLED_REQUESTER = 'CANCELLED_REQUESTER', 'Cancelada pelo solicitante'
         COMPLETED = 'COMPLETED', 'Finalizada'
+        # Enquanto a aprovação ocorre no SDP. Cabe em 20 caracteres.
+        AWAITING_SDP = 'AWAITING_SDP', 'Enviada ao SDP – aguardando aprovação no SDP'
 
     # --- Aliases legados (compatibilidade com código que usa constantes planas) ---
     EMPLOYEE = EmployeeType.EMPLOYEE
@@ -123,6 +125,7 @@ class TravelRequest(BaseModel):
     CANCELLED = StatusChoices.CANCELLED
     CANCELLED_REQUESTER = StatusChoices.CANCELLED_REQUESTER
     COMPLETED = StatusChoices.COMPLETED
+    AWAITING_SDP = StatusChoices.AWAITING_SDP
 
     # Número sequencial gerado automaticamente via signal: SAV-2026-00001
     request_number = models.CharField(
@@ -144,10 +147,15 @@ class TravelRequest(BaseModel):
         AIR = 'AIR', 'Aéreo'
         AIR_ROAD = 'AIR_ROAD', 'Aéreo/Rodoviário'
         RIVER = 'RIVER', 'Fluvial'
-        RIVER_ROAD = 'RIVER_ROAD', 'Fluvial/Rodoviário'
+        MIXED = 'MIXED', 'Misto'
+        OWN = 'OWN', 'Próprio'
         ROAD = 'ROAD', 'Rodoviário'
+        COMPANY = 'COMPANY', 'Veículo da Empresa'
+        RENTED = 'RENTED', 'Veículo Locado'
+        RIVER_ROAD = 'RIVER_ROAD', 'Fluvial/Rodoviário'
 
-    # Meio de transporte (campo "Meio de Transporte" do SDP)
+    # Meio de transporte (campo "Meio de Transporte" do SDP).
+    # O rótulo mostrado no SDP é configurável; estes são os valores internos.
     transport_means = models.CharField(
         max_length=20, choices=TransportMeans.choices, blank=True,
         verbose_name='Meio de Transporte',
@@ -161,6 +169,10 @@ class TravelRequest(BaseModel):
         help_text='Ex.: Cruz das Almas - Salvador - Brasília',
     )
     observations = models.TextField(blank=True, verbose_name='Observações')
+    retroactive_justification = models.TextField(
+        blank=True, verbose_name='Justificativa de viagem retroativa',
+        help_text='Quando a ida é anterior a hoje, este texto vai para Observações no SDP.',
+    )
     destination = models.ForeignKey(
         Destination,
         null=True,
@@ -273,6 +285,36 @@ class TravelRequest(BaseModel):
         max_length=25, blank=True, verbose_name='Número SDP',
         help_text='Formato UNIDADE-NNNNNN/AAAA, ex.: CNPMF-000004/2026.',
     )
+    # Número da SV no SDP legado da Sede, colado pela pessoa depois de
+    # encaminhar a tela Nova SV. Não é o contador interno (sdp_number).
+    numero_sv_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da SV no SDP',
+        help_text='Formato UNIDADE-NNNNNN/AAAA, ex.: CNPMF-000004/2026.',
+    )
+    numero_sv_sdp_em = models.DateTimeField(
+        null=True, blank=True, verbose_name='Número da SV registrado em',
+    )
+    sv_enviado_por = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='sv_enviadas', verbose_name='SV enviada por',
+    )
+    sdp_resultado = models.CharField(
+        max_length=20, blank=True, verbose_name='Resultado no SDP',
+        help_text='APROVADA, NAO_APROVADA, CANCELADA ou DEVOLVIDA.',
+    )
+    sdp_resultado_em = models.DateTimeField(
+        null=True, blank=True, verbose_name='Resultado no SDP em',
+    )
+    sdp_resultado_por = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='resultados_sdp', verbose_name='Resultado no SDP por',
+    )
+    numero_av_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da AV no SDP',
+    )
+    numero_rt_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da RT no SDP',
+    )
     complement_of = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='complements', verbose_name='Complementação de',
@@ -376,8 +418,9 @@ class TravelRequest(BaseModel):
         # lançar no SDP marca como Finalizada (SUBMITTED → COMPLETED).
         'SUBMITTED': [
             'UNDER_REVIEW', 'APPROVED', 'REJECTED',
-            'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED',
+            'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED', 'AWAITING_SDP',
         ],
+        'AWAITING_SDP': ['APPROVED', 'REJECTED', 'CANCELLED', 'DRAFT'],
         'UNDER_REVIEW': [
             'APPROVED', 'REJECTED', 'CANCELLED', 'CANCELLED_REQUESTER', 'COMPLETED',
         ],
@@ -683,6 +726,17 @@ class TravelBeneficiary(DadosPagamento, BaseModel):
     sei_process = models.CharField(
         max_length=25, blank=True, verbose_name='Processo SEI',
     )
+    # No SDP cada favorecido tem a própria SV. A fila da logística é uma linha por viajante.
+    numero_sv_sdp = models.CharField(
+        max_length=25, blank=True, verbose_name='Número da SV no SDP',
+    )
+    numero_sv_sdp_em = models.DateTimeField(
+        null=True, blank=True, verbose_name='Número da SV registrado em',
+    )
+    sv_enviado_por = models.ForeignKey(
+        'users.UserProfile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='sv_enviadas_viajante', verbose_name='SV enviada por',
+    )
 
     class Meta:
         db_table = 'travel_beneficiaries'
@@ -832,6 +886,8 @@ class FlightTicket(BaseModel):
     origin = models.CharField(max_length=120, verbose_name='Origem')
     destination = models.CharField(max_length=120, verbose_name='Destino')
     flight_date = models.DateField(null=True, blank=True, verbose_name='Data do Voo')
+    airline = models.CharField(max_length=40, blank=True, verbose_name='CIA')
+    flight_number = models.CharField(max_length=20, blank=True, verbose_name='Voo')
     estimated_value = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True,
         verbose_name='Valor Estimado (R$)',
@@ -1113,4 +1169,6 @@ class IntegrationSlot(BaseModel):
 
 # Modelos do SDP no mesmo app, para o Django registrá-los.
 from apps.travel_requests import sdp_models  # noqa: E402, F401
+# Grupo de viagem (várias solicitações no mesmo roteiro).
+from apps.travel_requests.grupos import GrupoMembro, GrupoViagem  # noqa: E402, F401
 

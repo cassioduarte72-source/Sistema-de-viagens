@@ -2,7 +2,7 @@ from django.contrib import admin
 from .models import (
     TravelRequest, TravelAuthorization, Destination, ResearchActivity, TravelAdvance,
     ApprovalRoute, ApprovalRouteStep, BudgetLine, BudgetMovement, IntegrationSlot,
-    ResearchProject, Sponsor,
+    ResearchProject, Sponsor, GrupoViagem, GrupoMembro,
 )
 
 
@@ -61,11 +61,23 @@ class TravelAdvanceAdmin(admin.ModelAdmin):
     list_filter = ('nature',)
 
 
+class GrupoMembroInline(admin.TabularInline):
+    model = GrupoMembro
+    extra = 0
+    raw_id_fields = ('travel_request',)
+
+
+@admin.register(GrupoViagem)
+class GrupoViagemAdmin(admin.ModelAdmin):
+    list_display = ('number', 'itinerary', 'departure_date', 'return_date', 'trip_type', 'is_example')
+    inlines = [GrupoMembroInline]
+
+
 @admin.register(TravelRequest)
 class TravelRequestAdmin(admin.ModelAdmin):
     list_display = ('request_number', 'requester', 'destination', 'departure_date', 'status', 'estimated_daily_total')
     list_filter = ('status', 'employee_type', 'cost_type')
-    search_fields = ('request_number', 'requester__full_name', 'destination__city')
+    search_fields = ('request_number', 'requester__full_name', 'destination__city', 'numero_sv_sdp')
     date_hierarchy = 'departure_date'
     readonly_fields = ('request_number', 'submitted_at')
 

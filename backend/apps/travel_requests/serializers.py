@@ -87,6 +87,7 @@ class TravelRequestDetailSerializer(serializers.ModelSerializer):
             'employee_type',  # desnormalizado do perfil do solicitante no create()
             'estimated_daily_total',  # calculado no backend, nunca aceito do cliente
             'created_at', 'updated_at',
+            'numero_sv_sdp_em',  # gravado no servidor quando o número muda
         ]
 
     def validate(self, data):
@@ -186,6 +187,18 @@ class TravelRequestDetailSerializer(serializers.ModelSerializer):
                     'Diárias devem ser em quantidades inteiras ou meias (ex: 1, 1.5, 2).'
                 )
         return value
+
+    def validate_numero_sv_sdp(self, value):
+        from .sdp_preenchimento import normalizar_numero_sv_sdp
+        try:
+            return normalizar_numero_sv_sdp(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+    def update(self, instance, validated_data):
+        if 'numero_sv_sdp' in validated_data and validated_data['numero_sv_sdp'] != (instance.numero_sv_sdp or ''):
+            instance.numero_sv_sdp_em = timezone.now() if validated_data['numero_sv_sdp'] else None
+        return super().update(instance, validated_data)
 
     def create(self, validated_data):
         """

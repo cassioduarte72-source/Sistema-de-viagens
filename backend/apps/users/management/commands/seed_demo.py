@@ -27,39 +27,117 @@ from decimal import Decimal as D
 # Pessoas fictícias (representam o banco de favorecidos do SAGU): 5 empregados + 5 colaboradores
 DEMO_FAVORECIDOS = [
     # (nome, vínculo, matrícula, cpf, unidade, cargo, chefe)
-    ('Cassio Duarte Oliveira', 'EMPLOYEE', '324308', '635.491.585-72', 'CNPMF', 'Analista', 'Francisco Ferraz Laranjeira Barbosa'),
-    ('Ana Paula Menezes', 'EMPLOYEE', '318742', '028.114.775-30', 'CNPMF', 'Pesquisadora', 'Francisco Ferraz Laranjeira Barbosa'),
-    ('Bruno Carvalho Lima', 'EMPLOYEE', '321905', '113.556.884-01', 'CNPMF', 'Analista', 'Marcos Andrade'),
-    ('Carla Souza Ribeiro', 'EMPLOYEE', '309887', '954.207.331-15', 'CNPMF', 'Técnica', 'Francisco Ferraz Laranjeira Barbosa'),
-    ('Diego Fonseca Alves', 'EMPLOYEE', '327410', '471.882.660-99', 'CNPMF', 'Pesquisador', 'Marcos Andrade'),
-    ('Eduarda Nunes Prado', 'COLLABORATOR', 'COL-1001', '660.339.212-48', 'UFRB', 'Bolsista', 'Ana Paula Menezes'),
-    ('Gustavo Henrique Teixeira', 'COLLABORATOR', 'COL-1002', '389.550.147-72', 'UFRB', 'Estagiário', 'Bruno Carvalho Lima'),
-    ('Helena Martins Rocha', 'COLLABORATOR', 'COL-1003', '744.128.900-55', 'IF Baiano', 'Bolsista', 'Carla Souza Ribeiro'),
-    ('Igor Ramos Cardoso', 'COLLABORATOR', 'COL-1004', '201.663.478-12', 'UFRB', 'Colaborador Externo', 'Diego Fonseca Alves'),
-    ('Juliana Freitas Barros', 'COLLABORATOR', 'COL-1005', '558.907.334-20', 'Fundecitrus', 'Pesquisadora Visitante', 'Ana Paula Menezes'),
+    ('André Lima Exemplo', 'EMPLOYEE', '900001', '900.000.001-75', 'CNPMF', 'Analista', 'Helena Costa Exemplo'),
+    ('Ana Paula Menezes', 'EMPLOYEE', '900003', '900.000.003-37', 'CNPMF', 'Pesquisadora', 'Helena Costa Exemplo'),
+    ('Bruno Carvalho Lima', 'EMPLOYEE', '900004', '900.000.004-18', 'CNPMF', 'Analista', 'Marcos Andrade'),
+    ('Carla Souza Ribeiro', 'EMPLOYEE', '900005', '900.000.005-07', 'CNPMF', 'Técnica', 'Helena Costa Exemplo'),
+    ('Diego Fonseca Alves', 'EMPLOYEE', '900006', '900.000.006-80', 'CNPMF', 'Pesquisador', 'Marcos Andrade'),
+    ('Eduarda Nunes Prado', 'COLLABORATOR', 'COL-1001', '900.000.007-60', 'UFRB', 'Bolsista', 'Ana Paula Menezes'),
+    ('Gustavo Henrique Teixeira', 'COLLABORATOR', 'COL-1002', '900.000.008-41', 'UFRB', 'Estagiário', 'Bruno Carvalho Lima'),
+    ('Helena Martins Rocha', 'COLLABORATOR', 'COL-1003', '900.000.009-22', 'IF Baiano', 'Bolsista', 'Carla Souza Ribeiro'),
+    ('Igor Ramos Cardoso', 'COLLABORATOR', 'COL-1004', '900.000.010-66', 'UFRB', 'Colaborador Externo', 'Diego Fonseca Alves'),
+    ('Juliana Freitas Barros', 'COLLABORATOR', 'COL-1005', '900.000.011-47', 'Fundecitrus', 'Pesquisadora Visitante', 'Ana Paula Menezes'),
 ]
 
 # Atividades de pesquisa / Plano de Ação (tela 'Atividades' do SAGU):
 # (número, título, responsável, saldo) — vigência padrão 2026 no seed
 DEMO_ATIVIDADES = [
-    ('10.25.11.001.00.03.008', 'Investigação de alterações moleculares associadas à criopreservação', 'Cassio Duarte Oliveira', 15230.50),
-    ('10.25.11.001.00.03.007', 'Crioterapia em variedades comerciais de abacaxi e acessos do BAG Abacaxi para a remoção do complexo viral PMWaV.', 'Cassio Duarte Oliveira', 8750.00),
-    ('10.25.12.002.00.02.007', 'A7 - Seleção e avaliação de fontes de dados para treino dos modelos no tema "Cultura da Mandioca"', 'Cassio Duarte Oliveira', 42100.00),
-    ('10.25.13.003.00.01.002', 'Manejo integrado de pragas em fruteiras tropicais no Recôncavo Baiano', 'Cassio Duarte Oliveira', 12000.00),
+    ('10.25.11.001.00.03.008', 'Investigação de alterações moleculares associadas à criopreservação', 'André Lima Exemplo', 15230.50),
+    ('10.25.11.001.00.03.007', 'Crioterapia em variedades comerciais de abacaxi e acessos do BAG Abacaxi para a remoção do complexo viral PMWaV.', 'André Lima Exemplo', 8750.00),
+    ('10.25.12.002.00.02.007', 'A7 - Seleção e avaliação de fontes de dados para treino dos modelos no tema "Cultura da Mandioca"', 'André Lima Exemplo', 42100.00),
+    ('10.25.13.003.00.01.002', 'Manejo integrado de pragas em fruteiras tropicais no Recôncavo Baiano', 'André Lima Exemplo', 12000.00),
     ('10.25.12.002.00.02.008', 'A8 - Seleção e elaboração de perguntas e respostas para validação e avaliação dos modelos no tema "Cultura da Mandioca"', 'Ana Paula Menezes', 5300.00),
     ('10.25.14.004.00.05.011', 'Avaliação de genótipos de mandioca tolerantes ao déficit hídrico', 'Bruno Carvalho Lima', 9900.00),
-    ('13.50.14.026.00.01.002', 'Atividades de Rotina/Gestão', 'Pedro Canna Brazil Ramos', 845372.84),
+    ('13.50.14.026.00.01.002', 'Atividades de Rotina/Gestão', 'Paula Nunes Exemplo', 845372.84),
 ]
 
 DEMO_USERS = [
     # (username, senha, nome, matrícula, papel, supervisor_username)
-    ('cassio', 'sav@2026', 'Cassio Duarte Oliveira', '324308', 'ADMIN', 'chefe'),
-    ('chefe',  'sav@2026', 'Francisco Laranjeira',   '302856', 'SUPERVISOR', None),
+    ('cassio', 'sav@2026', 'André Lima Exemplo', '900001', 'ADMIN', 'chefe'),
+    ('chefe',  'sav@2026', 'Helena Costa Exemplo',  '900002', 'SUPERVISOR', None),
     ('sof',    'sav@2026', 'Luciene Almeida Souza',  '310001', 'FINANCE', None),
     ('chadm',  'sav@2026', 'Marcos Andrade (CHADM)', '320002', 'CHADM', None),
     ('sil',    'sav@2026', 'Rita Barros (SIL/Frota)', '330003', 'SIL', None),
     ('ordenador', 'sav@2026', 'Ordenador de Despesa (exemplo)', '340004', 'DIRECTOR', None),
 ]
+
+
+def _grupo_exemplo(profiles, atividades):
+    """Três pessoas fictícias no mesmo carro, uma com volta um dia antes."""
+    from apps.travel_requests.grupo_servico import criar_grupo
+    from apps.travel_requests.models import GrupoViagem
+
+    objetivo = '[EXEMPLO] Visita conjunta ao campo em Governador Mangabeira'
+    existente = GrupoViagem.objects.filter(objective=objetivo).first()
+    if existente:
+        if atividades:
+            for membro in existente.membros.select_related('travel_request'):
+                viagem = membro.travel_request
+                if viagem.research_activity_id is None:
+                    viagem.research_activity = atividades[0]
+                    viagem.cost_type = 'EMBRAPA_COST'
+                    viagem.save(update_fields=['research_activity', 'cost_type', 'updated_at'])
+        return
+    if not atividades or 'cassio' not in profiles:
+        return
+    saida = date.today() + timedelta(days=40)
+    while saida.weekday() != 1:
+        saida += timedelta(days=1)
+    volta = saida + timedelta(days=2)
+    ativ = str(atividades[0].id)
+    criar_grupo(profiles['cassio'], {
+        'origin_city': 'Cruz das Almas',
+        'origin_state': 'BA',
+        'destination_city': 'Governador Mangabeira',
+        'destination_state': 'BA',
+        'itinerary': 'Cruz das Almas — Governador Mangabeira — Cruz das Almas',
+        'departure_date': saida.isoformat(),
+        'return_date': volta.isoformat(),
+        'departure_time': '07:30',
+        'return_time': '17:00',
+        'transport_means': 'ROAD',
+        'trip_type': 'EMBRAPA_NO_SLT',
+        'objective': objetivo,
+        'is_example': True,
+        'viajantes': [
+            {
+                'full_name': 'André Lima Exemplo',
+                'cpf': '900.000.001-75',
+                'email': 'cassio@embrapa.br',
+                'registration_number': '900001',
+                'daily_quantity': '2.5',
+                'daily_rate': '128.00',
+                'advances': [{'nature': 'URBAN_TRANSPORT', 'value': '60.00'}],
+                'research_activity': ativ,
+                'sdp_number': 'CNPMF-000901/2026',
+                'conduz': True,
+            },
+            {
+                'full_name': 'Helena Costa Exemplo',
+                'cpf': '900.000.002-56',
+                'email': 'helena.exemplo@embrapa.br',
+                'registration_number': '900002',
+                'daily_quantity': '2.0',
+                'daily_rate': '128.00',
+                'return_date': (volta - timedelta(days=1)).isoformat(),
+                'advances': [{'nature': 'URBAN_TRANSPORT', 'value': '40.00'}],
+                'estimated_ticket': '150.00',
+                'research_activity': ativ,
+                'sdp_number': 'CNPMF-000902/2026',
+                'payment_order': '2026OB000321',
+            },
+            {
+                'full_name': 'Ana Paula Menezes',
+                'cpf': '900.000.003-37',
+                'email': 'ana@embrapa.br',
+                'registration_number': '900003',
+                'daily_quantity': '2.5',
+                'daily_rate': '128.00',
+                'research_activity': ativ,
+                'sdp_number': 'CNPMF-000903/2026',
+            },
+        ],
+    })
 
 
 class Command(BaseCommand):
@@ -92,11 +170,19 @@ class Command(BaseCommand):
 
         veiculo, _ = Vehicle.objects.get_or_create(
             plate='EMB2A26',
-            defaults={'model': 'Fiat Toro 4x4', 'year': 2024, 'is_cargo': False, 'is_example': True},
+            defaults={'model': 'Fiat Toro 4x4', 'year': 2024, 'is_cargo': False, 'seats': 5, 'is_example': True},
         )
-        if not veiculo.is_example:
+        if not veiculo.is_example or veiculo.seats != 5:
             veiculo.is_example = True
-            veiculo.save(update_fields=['is_example', 'updated_at'])
+            veiculo.seats = 5
+            veiculo.save(update_fields=['is_example', 'seats', 'updated_at'])
+        Vehicle.objects.get_or_create(
+            plate='EMB0C26',
+            defaults={
+                'model': 'Gol 1.0 (exemplo, 2 lugares)', 'year': 2019,
+                'is_cargo': False, 'seats': 2, 'is_example': True,
+            },
+        )
         motorista, _ = Driver.objects.get_or_create(
             cnh_number='00123456789',
             defaults={'name': '[EXEMPLO] José dos Santos (SLT)', 'cnh_expiry': date(2029, 12, 31),
@@ -130,13 +216,13 @@ class Command(BaseCommand):
             email='liberado.exemplo@embrapa.br',
         )
 
-        # Favorecido do exemplo real (documentos AV/PCV) — dados exatos
+        # Favorecido de exemplo do chefe (documentos AV/PCV) — dados fictícios
         Favorecido.objects.create(
-            full_name='FRANCISCO FERRAZ LARANJEIRA BARBOSA', person_type='EMPLOYEE',
-            registration_number='302856', cpf='558.989.805-63', unit='CNPMF',
-            position='Chefe Geral', chief_name='FRANCISCO FERRAZ LARANJEIRA BARBOSA',
-            email='francisco@embrapa.br', address='Cruz das Almas/BA',
-            bank_info='Banco do Brasil - Ag. 04146 C/C 00000101893',
+            full_name='Helena Costa Exemplo', person_type='EMPLOYEE',
+            registration_number='900002', cpf='900.000.002-56', unit='CNPMF',
+            position='Chefe Geral', chief_name='Helena Costa Exemplo',
+            email='helena.exemplo@embrapa.br', address='Cruz das Almas/BA',
+            bank_info='Banco do Brasil - Ag. 0000-0 C/C 00000-0',
             is_example=True,
         )
 
@@ -252,12 +338,12 @@ class Command(BaseCommand):
         if viagem and not viagem.beneficiaries.exists():
             from apps.travel_requests.models import TravelBeneficiary
             TravelBeneficiary.objects.create(
-                travel_request=viagem, full_name='Cassio Duarte Oliveira',
+                travel_request=viagem, full_name='André Lima Exemplo',
                 beneficiary_type='EMPLOYEE', rate_category='I',
-                registration_number='324308', cpf='635.491.585-72',
+                registration_number='900001', cpf='900.000.001-75',
                 position='Analista', bank_info='Banco do Brasil — agência de exemplo',
                 payment_method='PIX', pix_key_type='EMAIL', pix_key='cassio.exemplo@embrapa.br',
-                pix_holder_name='Cassio Duarte Oliveira', pix_holder_document='39053344705',
+                pix_holder_name='André Lima Exemplo', pix_holder_document='90000000175',
                 start_date=viagem.departure_date, end_date=viagem.return_date,
                 city='Brasília/DF', daily_quantity=D('2.5'), daily_rate=D('160.00'),
                 hotel_value=D('480.00'),
@@ -495,14 +581,14 @@ class Command(BaseCommand):
         lisboa = por_objetivo.get('[EXEMPLO] Missão internacional em Lisboa')
         if lisboa:
             PassportRequest.objects.get_or_create(
-                travel_request=lisboa, holder_name='Cassio Duarte Oliveira',
+                travel_request=lisboa, holder_name='André Lima Exemplo',
                 defaults={'destination_country': 'Portugal', 'status': 'REQUESTED', 'is_example': True},
             )
         if brasilia and not PaymentRequestDoc.objects.filter(status='SUSPENDED').exists():
             aut = PaymentAuthorizationDoc.objects.create(
                 number=proximo_numero('AUTPAG'), amount=Decimal('400.00'), authorized=True,
                 payment_method='PIX', pix_key_type='EMAIL', pix_key='cassio.exemplo@embrapa.br',
-                pix_holder_name='Cassio Duarte Oliveira', pix_holder_document='39053344705',
+                pix_holder_name='André Lima Exemplo', pix_holder_document='90000000175',
                 travel_request=brasilia,
             )
             PaymentRequestDoc.objects.create(
@@ -516,6 +602,8 @@ class Command(BaseCommand):
             name='[EXEMPLO] Abastecimento por prestação',
             defaults={'context': 'PCV', 'definition': {'metrica': 'abastecimento_por_pcv'}, 'is_example': True},
         )
+        _grupo_exemplo(profiles, atividades)
+
         from apps.notifications.models import AvisoEmail, EnvioEmail
         cobranca = AvisoEmail.objects.filter(code='pcv_vencida').first()
         valenca = TravelRequest.objects.filter(objective='[EXEMPLO] Visita ao campo em Valença').first()

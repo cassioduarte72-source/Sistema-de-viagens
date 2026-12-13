@@ -22,6 +22,7 @@ class AvisoEmail(BaseModel):
     to_beneficiary = models.BooleanField(default=False, verbose_name='Favorecido')
     to_approver = models.BooleanField(default=False, verbose_name='Aprovador')
     to_finance = models.BooleanField(default=False, verbose_name='SOF')
+    to_logistics = models.BooleanField(default=False, verbose_name='Logística (SLT)')
     copy_to = models.CharField(max_length=255, blank=True, verbose_name='Cópia fixa')
     business_days = models.PositiveIntegerField(default=2, verbose_name='Antecedência (dias úteis)')
     repeat_business_days = models.PositiveIntegerField(

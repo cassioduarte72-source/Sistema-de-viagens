@@ -16,6 +16,7 @@ const EVENTOS = [
   ['pcv_devolvida', 'PCV devolvida para ajuste'],
   ['pcv_encerrada', 'PCV aprovada e encerrada'],
   ['veiculo_agendado', 'Veículo agendado'],
+  ['grupo_logistica', 'Aviso à Logística – viagem em grupo'],
   ['cnh_a_vencer', 'CNH a vencer'],
   ['fase', 'Mudança de fase'],
   ['situacao', 'Mudança de situação'],
@@ -24,7 +25,7 @@ const EVENTOS = [
 const VAZIO = {
   name: '', event: 'av_autorizada', fase: 'APPROVED', subject: '[SAGU] {numero_viagem}',
   body: 'Prezado(a) {nome},\n\nViagem {numero_viagem} para {destino}, período {periodo}. Prazo da PCV: {prazo_pcv}. Valor: {valor}. Motivo: {motivo}.\n{link}',
-  to_requester: true, to_beneficiary: false, to_approver: false, to_finance: false, copy_to: '',
+  to_requester: true, to_beneficiary: false, to_approver: false, to_finance: false, to_logistics: false, copy_to: '',
   business_days: 2, repeat_business_days: 0,
 };
 
@@ -115,6 +116,7 @@ export default function Notificacoes({ onEnvios }) {
             <label><input type="checkbox" checked={!!atual.to_beneficiary} onChange={(e) => setAtual({ ...atual, to_beneficiary: e.target.checked })} /> Favorecido</label>
             <label><input type="checkbox" checked={!!atual.to_approver} onChange={(e) => setAtual({ ...atual, to_approver: e.target.checked })} /> Aprovador</label>
             <label><input type="checkbox" checked={!!atual.to_finance} onChange={(e) => setAtual({ ...atual, to_finance: e.target.checked })} /> SOF</label>
+            <label><input type="checkbox" checked={!!atual.to_logistics} onChange={(e) => setAtual({ ...atual, to_logistics: e.target.checked })} /> Logística (SLT)</label>
           </div>
           <div className="field"><label>Cópia fixa</label>
             <input value={atual.copy_to || ''} placeholder="emails separados por vírgula" onChange={(e) => setAtual({ ...atual, copy_to: e.target.value })} />

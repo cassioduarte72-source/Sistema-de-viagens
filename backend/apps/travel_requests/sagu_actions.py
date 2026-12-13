@@ -16,6 +16,7 @@ from core.models import SystemConfig
 from .serializers import (
     StatusChangeSerializer, ResourceLineSerializer, TravelRequestListSerializer,
 )
+from .meios_sdp import opcoes_meio
 from .models import TravelRequest, ResourceLine
 
 FINANCE_ROLES = ('FINANCE', 'TRAVEL_ANALYST', 'ADMIN')
@@ -32,6 +33,7 @@ SAGU_STATUS_LABELS = {
     'CANCELLED': 'Cancelada',
     'CANCELLED_REQUESTER': 'Cancelada pelo solicitante',
     'COMPLETED': 'Finalizada',
+    'AWAITING_SDP': 'Enviada ao SDP – aguardando aprovação no SDP',
 }
 
 
@@ -376,6 +378,74 @@ class TravelRequestSaguActionsMixin:
             'favorecidos': beneficiaries,
         })
 
+    @action(detail=True, methods=['get'], url_path='sdp-nova-sv')
+    def sdp_nova_sv(self, request, pk=None):
+        """Payload da tela Nova SV, pronto para o botão Preencher SV colar no SDP legado."""
+        from .fila_sdp import PAPEL_LOGISTICA, aprovacao_no_sdp, solicitante_pode_copiar
+        from .sdp_preenchimento import montar_payload_nova_sv, texto_area_transferencia, PREFIXO
+        papel = request.user.profile.profile_role
+        if aprovacao_no_sdp() and not solicitante_pode_copiar() and papel not in PAPEL_LOGISTICA:
+            return Response(
+                {'detail': 'Quem envia ao SDP é a logística.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        travel = self.get_object()
+        favorecido = None
+        viajante = request.query_params.get('viajante')
+        if viajante:
+            favorecido = travel.beneficiaries.filter(pk=viajante).first()
+            if favorecido is None:
+                return Response({'detail': 'Viajante não encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        payload = montar_payload_nova_sv(travel, favorecido)
+        return Response({
+            'prefixo': PREFIXO,
+            'payload': payload,
+            'texto': texto_area_transferencia(payload),
+        })
+
+    @action(detail=True, methods=['post'], url_path='numero-sv-sdp')
+    def numero_sv_sdp(self, request, pk=None):
+        """Grava o número UNIDADE-NNNNNN/AAAA copiado da SV depois do Encaminhar."""
+        from .sdp_preenchimento import registrar_numero_sv_sdp
+        travel = self.get_object()
+        try:
+            registrar_numero_sv_sdp(travel, request.data.get('numero_sv_sdp', ''))
+            from .fila_sdp import apos_numero_na_viagem
+            apos_numero_na_viagem(travel, request.user.profile)
+        except ValueError as exc:
+            return Response({'numero_sv_sdp': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'numero_sv_sdp': travel.numero_sv_sdp,
+            'numero_sv_sdp_em': travel.numero_sv_sdp_em,
+        })
+
+    @action(detail=True, methods=['post'], url_path='resultado-sdp')
+    def resultado_sdp(self, request, pk=None):
+        """Logística ou financeiro registra o que o SDP decidiu."""
+        from .fila_sdp import PAPEL_RESULTADO, registrar_resultado
+        if request.user.profile.profile_role not in PAPEL_RESULTADO:
+            return Response(
+                {'detail': 'Acesso restrito à logística e ao financeiro.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        travel = self.get_object()
+        try:
+            registrar_resultado(
+                travel,
+                request.data.get('resultado') or '',
+                request.user.profile,
+                request.data.get('numero_av') or '',
+                request.data.get('numero_rt') or '',
+            )
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'status': travel.status,
+            'sdp_resultado': travel.sdp_resultado,
+            'numero_av_sdp': travel.numero_av_sdp,
+            'numero_rt_sdp': travel.numero_rt_sdp,
+        })
+
 
 # aplica o mixin ao viewset já registrado
 
@@ -398,10 +468,7 @@ class WizardActionsMixin:
                 for v, l in TravelRequest.CostType.choices
                 if v != 'NO_EMBRAPA_COST'  # legado não aparece para novas viagens
             ],
-            'transport_means_choices': [
-                {'value': v, 'label': l}
-                for v, l in TravelRequest.TransportMeans.choices
-            ],
+            'transport_means_choices': opcoes_meio(),
             'resource_lines': ResourceLineSerializer(
                 ResourceLine.objects.filter(active=True), many=True,
             ).data,

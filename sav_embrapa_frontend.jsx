@@ -125,7 +125,7 @@ function Sidebar({ active, setActive }) {
             color: "#fff", fontWeight: 700, fontSize: 13
           }}>FF</div>
           <div>
-            <div style={{ color: "#fff", fontSize: 12, fontWeight: 600 }}>Francisco Ferraz</div>
+            <div style={{ color: "#fff", fontSize: 12, fontWeight: 600 }}>Helena Costa</div>
             <div style={{ color: "rgba(255,255,255,0.4)", fontSize: 11 }}>Empregado · CNPMF</div>
           </div>
         </div>
@@ -512,7 +512,7 @@ function NewRequestPage() {
             <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 8, padding: "12px 16px" }}>
               <div style={{ fontSize: 12, color: "#065F46" }}>Solicitante</div>
               <div style={{ fontWeight: 700, color: "#111827" }}>FRANCISCO FERRAZ LARANJEIRA BARBOSA</div>
-              <div style={{ fontSize: 12, color: "#6B7280" }}>Matrícula 302856 · CNPMF</div>
+              <div style={{ fontSize: 12, color: "#6B7280" }}>Matrícula 900002 · CNPMF</div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
               <div>

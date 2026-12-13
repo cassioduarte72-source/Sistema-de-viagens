@@ -13,7 +13,7 @@ class AvisoSerializer(serializers.ModelSerializer):
         model = AvisoEmail
         fields = [
             'id', 'code', 'name', 'active', 'trigger', 'event', 'subject', 'body',
-            'to_requester', 'to_beneficiary', 'to_approver', 'to_finance', 'copy_to',
+            'to_requester', 'to_beneficiary', 'to_approver', 'to_finance', 'to_logistics', 'copy_to',
             'business_days', 'repeat_business_days',
         ]
 
@@ -35,6 +35,11 @@ class AvisoViewSet(viewsets.ModelViewSet):
     serializer_class = AvisoSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None
+
+    def list(self, request, *args, **kwargs):
+        from .servico import garantir_avisos_padrao
+        garantir_avisos_padrao()
+        return super().list(request, *args, **kwargs)
 
     @action(detail=False, methods=['get'], url_path='eventos')
     def eventos(self, request):

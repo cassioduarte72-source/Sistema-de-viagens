@@ -127,6 +127,19 @@ PADROES = [
         'to_requester': True, 'to_beneficiary': True,
     },
     {
+        'code': 'grupo_logistica', 'name': 'Aviso à Logística – viagem em grupo',
+        'trigger': 'EVENTO', 'event': 'grupo_logistica',
+        'subject': '[SAGU] Viagem em grupo — {numero_viagem}',
+        'body': (
+            'Prezada logística,\n\n'
+            '{motivo}\n\n'
+            'Solicitação âncora: {numero_viagem}. Destino: {destino}. Período: {periodo}.\n'
+            'Acesse: {link}\n'
+        ),
+        'to_requester': False, 'to_beneficiary': False, 'to_approver': False,
+        'to_finance': False, 'to_logistics': True,
+    },
+    {
         'code': 'cnh_a_vencer', 'name': 'CNH a vencer', 'trigger': 'PRAZO', 'event': 'cnh_a_vencer',
         'subject': '[SAGU] CNH de {nome} a vencer',
         'body': (
@@ -138,6 +151,11 @@ PADROES = [
         'to_requester': False, 'to_finance': True, 'business_days': 10,
     },
 ]
+
+
+def smtp_configurado() -> bool:
+    """Há servidor de saída. Sem EMAIL_HOST o aviso de grupo fica desligado."""
+    return bool(str(getattr(settings, 'EMAIL_HOST', '') or '').strip())
 
 
 def garantir_avisos_padrao():
@@ -213,6 +231,9 @@ def destinatarios(aviso, viagem=None, nome_avulso=''):
             _adicionar(lista, chefe.email, chefe.full_name)
     if aviso.to_finance:
         for perfil in UserProfile.objects.filter(profile_role='FINANCE'):
+            _adicionar(lista, perfil.email, perfil.full_name)
+    if getattr(aviso, 'to_logistics', False):
+        for perfil in UserProfile.objects.filter(profile_role='SIL'):
             _adicionar(lista, perfil.email, perfil.full_name)
     if not lista and nome_avulso:
         _adicionar(lista, '', nome_avulso)

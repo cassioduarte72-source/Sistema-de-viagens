@@ -1,0 +1,56 @@
+{
+  "campos": {
+    "meio_transporte": ["Meio de Transporte", "Meio de transporte"],
+    "periodo_inicio": ["Período"],
+    "periodo_fim": ["Período"],
+    "roteiro": ["Roteiro"],
+    "descricao": ["Descrição"],
+    "observacoes": ["Observações"],
+    "unidade_executora": ["Unidade Executora", "Unidade executora"],
+    "plano_acao": { "rotulos": ["Plano de Ação", "Plano de ação"], "lupa": true },
+    "centro_custo": ["Centro de Custo", "Centro de custo"],
+    "fonte_recurso": ["Fonte do Recurso", "Fonte de recurso", "Fonte"],
+    "valor_estimado_bt": ["Valor estimado do BT (R$)", "Valor estimado do BT"]
+  },
+  "grupos": {
+    "objetivos": {
+      "ancoras": ["Objetivos da Viagem", "Objetivos da viagem"],
+      "colunas": {
+        "descricao": ["Descrição"]
+      }
+    },
+    "diarias": {
+      "ancoras": ["Diárias"],
+      "colunas": {
+        "localidade": { "rotulos": ["Localidade"], "lupa": true },
+        "periodo_inicio": ["Período Início", "Início"],
+        "periodo_fim": ["Período Fim", "Fim"],
+        "quantidade": ["Qtd. Diárias", "Qtd. diárias", "Quantidade"],
+        "valor_base": ["Valor Base (R$)", "Valor base"],
+        "fator": ["Fator"],
+        "justificativa": ["Justificativa"]
+      }
+    },
+    "adiantamentos": {
+      "ancoras": ["Outros Adiantamentos", "Outros adiantamentos"],
+      "colunas": {
+        "natureza": ["Natureza"],
+        "valor": ["Valor (R$)", "Valor"],
+        "justificativa": ["Justificativa"]
+      }
+    },
+    "trechos": {
+      "ancoras": ["Passagens Aéreas", "Passagens aereas"],
+      "colunas": {
+        "origem": { "rotulos": ["Aeroportos Origem", "Origem"], "lupa": true },
+        "destino": { "rotulos": ["Aeroportos Destino", "Destino"], "lupa": true },
+        "data": ["Data de Embarque", "Data"],
+        "cia": ["CIA"],
+        "voo": ["Vôo", "Voo"],
+        "observacao": ["Observação"]
+      }
+    }
+  },
+  "seletores": {},
+  "nao_preencher": ["nome_favorecido", "matricula", "cpf", "passaporte", "ordenador", "unidade_gestora"]
+}
