@@ -65,7 +65,7 @@ class TravelAdvanceAdmin(admin.ModelAdmin):
 class TravelRequestAdmin(admin.ModelAdmin):
     list_display = ('request_number', 'requester', 'destination', 'departure_date', 'status', 'estimated_daily_total')
     list_filter = ('status', 'employee_type', 'cost_type')
-    search_fields = ('request_number', 'requester__full_name', 'destination__city')
+    search_fields = ('request_number', 'requester__full_name', 'destination__city', 'numero_sv_sdp')
     date_hierarchy = 'departure_date'
     readonly_fields = ('request_number', 'submitted_at')
 

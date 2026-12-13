@@ -27,6 +27,8 @@ import OrdensBancarias from './components/OrdensBancarias';
 import Impressao from './components/Impressao';
 import Notificacoes from './components/Notificacoes';
 import Envios from './components/Envios';
+import PreenchimentoSdp from './components/PreenchimentoSdp';
+import FilaEnviarSdp from './components/FilaEnviarSdp';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -62,11 +64,17 @@ export default function App() {
             onClick={() => setView({ name: 'mine' })}>Minhas viagens</button>
           <button className={`navlink ${view.name === 'wizard' ? 'active' : ''}`}
             onClick={() => setView({ name: 'wizard' })}>Solicitar viagem</button>
+          <button className={`navlink ${view.name === 'sdp-preencher' ? 'active' : ''}`}
+            onClick={() => setView({ name: 'sdp-preencher' })}>Preenchimento no SDP</button>
           <button className={`navlink ${view.name === 'pcv' ? 'active' : ''}`}
             onClick={() => setView({ name: 'pcv' })}>Prestação de contas</button>
           {(user.profile_role === 'SIL' || user.profile_role === 'ADMIN') && (
             <button className={`navlink ${view.name === 'slt' ? 'active' : ''}`}
               onClick={() => setView({ name: 'slt' })}>Caixa do SLT</button>
+          )}
+          {(user.profile_role === 'SIL' || user.profile_role === 'ADMIN') && (
+            <button className={`navlink ${view.name === 'fila-sdp' ? 'active' : ''}`}
+              onClick={() => setView({ name: 'fila-sdp' })}>Enviar ao SDP</button>
           )}
           {(user.profile_role === 'FINANCE' || user.profile_role === 'ADMIN') && (
             <button className={`navlink ${view.name === 'sof' ? 'active' : ''}`}
@@ -186,6 +194,10 @@ export default function App() {
           <Relatorios onImpressao={(tipo) => setView({ name: 'impressao', tipo })} />
         )}
         {view.name === 'configuracao' && <Configuracao />}
+        {view.name === 'sdp-preencher' && (
+          <PreenchimentoSdp onBack={() => setView({ name: 'mine' })} />
+        )}
+        {view.name === 'fila-sdp' && <FilaEnviarSdp />}
         {view.name === 'notificacoes' && (
           <Notificacoes onEnvios={() => setView({ name: 'envios' })} />
         )}
@@ -197,7 +209,8 @@ export default function App() {
           <Impressao tipo={view.tipo} onBack={() => setView({ name: 'relatorios' })} />
         )}
         {view.name === 'detail' && (
-          <TripDetail tripId={view.id} user={user}
+          <TripDetail key={view.id} tripId={view.id} user={user}
+            onPreenchimento={() => setView({ name: 'sdp-preencher' })}
             onBack={() => setView({ name: ['slt', 'sof', 'caixa'].includes(view.from) ? view.from : 'mine' })} />
         )}
       </main>

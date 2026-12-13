@@ -465,6 +465,22 @@ class LinhaImportacaoOb(BaseModel):
         ordering = ['created_at']
 
 
+class SdpRotuloMapa(BaseModel):
+    """
+    Mapa rótulo → campo do preenchimento assistido na tela Nova SV.
+    Vazio significa: usar o arquivo padrão. A tela Configuração grava
+    sinônimos e seletores aqui. O mapa entra no botão Preencher SV: depois
+    de salvar, a pessoa arrasta o botão de novo para a barra de favoritos.
+    """
+    mapa = models.JSONField(default=dict, blank=True, verbose_name='Mapa')
+    note = models.CharField(max_length=200, blank=True, verbose_name='Nota')
+
+    class Meta:
+        db_table = 'sdp_rotulo_mapas'
+        verbose_name = 'Mapa de rótulos do SDP'
+        verbose_name_plural = 'Mapas de rótulos do SDP'
+
+
 class SavedReport(BaseModel):
     """Gerador de relatórios: definição salva por contexto (SV, AV, RT, PCV, Fatura, Solicitação de crédito)."""
     name = models.CharField(max_length=160)

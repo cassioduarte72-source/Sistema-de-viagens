@@ -27,34 +27,34 @@ from decimal import Decimal as D
 # Pessoas fictícias (representam o banco de favorecidos do SAGU): 5 empregados + 5 colaboradores
 DEMO_FAVORECIDOS = [
     # (nome, vínculo, matrícula, cpf, unidade, cargo, chefe)
-    ('Cassio Duarte Oliveira', 'EMPLOYEE', '324308', '635.491.585-72', 'CNPMF', 'Analista', 'Francisco Ferraz Laranjeira Barbosa'),
-    ('Ana Paula Menezes', 'EMPLOYEE', '318742', '028.114.775-30', 'CNPMF', 'Pesquisadora', 'Francisco Ferraz Laranjeira Barbosa'),
-    ('Bruno Carvalho Lima', 'EMPLOYEE', '321905', '113.556.884-01', 'CNPMF', 'Analista', 'Marcos Andrade'),
-    ('Carla Souza Ribeiro', 'EMPLOYEE', '309887', '954.207.331-15', 'CNPMF', 'Técnica', 'Francisco Ferraz Laranjeira Barbosa'),
-    ('Diego Fonseca Alves', 'EMPLOYEE', '327410', '471.882.660-99', 'CNPMF', 'Pesquisador', 'Marcos Andrade'),
-    ('Eduarda Nunes Prado', 'COLLABORATOR', 'COL-1001', '660.339.212-48', 'UFRB', 'Bolsista', 'Ana Paula Menezes'),
-    ('Gustavo Henrique Teixeira', 'COLLABORATOR', 'COL-1002', '389.550.147-72', 'UFRB', 'Estagiário', 'Bruno Carvalho Lima'),
-    ('Helena Martins Rocha', 'COLLABORATOR', 'COL-1003', '744.128.900-55', 'IF Baiano', 'Bolsista', 'Carla Souza Ribeiro'),
-    ('Igor Ramos Cardoso', 'COLLABORATOR', 'COL-1004', '201.663.478-12', 'UFRB', 'Colaborador Externo', 'Diego Fonseca Alves'),
-    ('Juliana Freitas Barros', 'COLLABORATOR', 'COL-1005', '558.907.334-20', 'Fundecitrus', 'Pesquisadora Visitante', 'Ana Paula Menezes'),
+    ('André Lima Exemplo', 'EMPLOYEE', '900001', '900.000.001-75', 'CNPMF', 'Analista', 'Helena Costa Exemplo'),
+    ('Ana Paula Menezes', 'EMPLOYEE', '900003', '900.000.003-37', 'CNPMF', 'Pesquisadora', 'Helena Costa Exemplo'),
+    ('Bruno Carvalho Lima', 'EMPLOYEE', '900004', '900.000.004-18', 'CNPMF', 'Analista', 'Marcos Andrade'),
+    ('Carla Souza Ribeiro', 'EMPLOYEE', '900005', '900.000.005-07', 'CNPMF', 'Técnica', 'Helena Costa Exemplo'),
+    ('Diego Fonseca Alves', 'EMPLOYEE', '900006', '900.000.006-80', 'CNPMF', 'Pesquisador', 'Marcos Andrade'),
+    ('Eduarda Nunes Prado', 'COLLABORATOR', 'COL-1001', '900.000.007-60', 'UFRB', 'Bolsista', 'Ana Paula Menezes'),
+    ('Gustavo Henrique Teixeira', 'COLLABORATOR', 'COL-1002', '900.000.008-41', 'UFRB', 'Estagiário', 'Bruno Carvalho Lima'),
+    ('Helena Martins Rocha', 'COLLABORATOR', 'COL-1003', '900.000.009-22', 'IF Baiano', 'Bolsista', 'Carla Souza Ribeiro'),
+    ('Igor Ramos Cardoso', 'COLLABORATOR', 'COL-1004', '900.000.010-66', 'UFRB', 'Colaborador Externo', 'Diego Fonseca Alves'),
+    ('Juliana Freitas Barros', 'COLLABORATOR', 'COL-1005', '900.000.011-47', 'Fundecitrus', 'Pesquisadora Visitante', 'Ana Paula Menezes'),
 ]
 
 # Atividades de pesquisa / Plano de Ação (tela 'Atividades' do SAGU):
 # (número, título, responsável, saldo) — vigência padrão 2026 no seed
 DEMO_ATIVIDADES = [
-    ('10.25.11.001.00.03.008', 'Investigação de alterações moleculares associadas à criopreservação', 'Cassio Duarte Oliveira', 15230.50),
-    ('10.25.11.001.00.03.007', 'Crioterapia em variedades comerciais de abacaxi e acessos do BAG Abacaxi para a remoção do complexo viral PMWaV.', 'Cassio Duarte Oliveira', 8750.00),
-    ('10.25.12.002.00.02.007', 'A7 - Seleção e avaliação de fontes de dados para treino dos modelos no tema "Cultura da Mandioca"', 'Cassio Duarte Oliveira', 42100.00),
-    ('10.25.13.003.00.01.002', 'Manejo integrado de pragas em fruteiras tropicais no Recôncavo Baiano', 'Cassio Duarte Oliveira', 12000.00),
+    ('10.25.11.001.00.03.008', 'Investigação de alterações moleculares associadas à criopreservação', 'André Lima Exemplo', 15230.50),
+    ('10.25.11.001.00.03.007', 'Crioterapia em variedades comerciais de abacaxi e acessos do BAG Abacaxi para a remoção do complexo viral PMWaV.', 'André Lima Exemplo', 8750.00),
+    ('10.25.12.002.00.02.007', 'A7 - Seleção e avaliação de fontes de dados para treino dos modelos no tema "Cultura da Mandioca"', 'André Lima Exemplo', 42100.00),
+    ('10.25.13.003.00.01.002', 'Manejo integrado de pragas em fruteiras tropicais no Recôncavo Baiano', 'André Lima Exemplo', 12000.00),
     ('10.25.12.002.00.02.008', 'A8 - Seleção e elaboração de perguntas e respostas para validação e avaliação dos modelos no tema "Cultura da Mandioca"', 'Ana Paula Menezes', 5300.00),
     ('10.25.14.004.00.05.011', 'Avaliação de genótipos de mandioca tolerantes ao déficit hídrico', 'Bruno Carvalho Lima', 9900.00),
-    ('13.50.14.026.00.01.002', 'Atividades de Rotina/Gestão', 'Pedro Canna Brazil Ramos', 845372.84),
+    ('13.50.14.026.00.01.002', 'Atividades de Rotina/Gestão', 'Paula Nunes Exemplo', 845372.84),
 ]
 
 DEMO_USERS = [
     # (username, senha, nome, matrícula, papel, supervisor_username)
-    ('cassio', 'sav@2026', 'Cassio Duarte Oliveira', '324308', 'ADMIN', 'chefe'),
-    ('chefe',  'sav@2026', 'Francisco Laranjeira',   '302856', 'SUPERVISOR', None),
+    ('cassio', 'sav@2026', 'André Lima Exemplo', '900001', 'ADMIN', 'chefe'),
+    ('chefe',  'sav@2026', 'Helena Costa Exemplo',  '900002', 'SUPERVISOR', None),
     ('sof',    'sav@2026', 'Luciene Almeida Souza',  '310001', 'FINANCE', None),
     ('chadm',  'sav@2026', 'Marcos Andrade (CHADM)', '320002', 'CHADM', None),
     ('sil',    'sav@2026', 'Rita Barros (SIL/Frota)', '330003', 'SIL', None),
@@ -130,13 +130,13 @@ class Command(BaseCommand):
             email='liberado.exemplo@embrapa.br',
         )
 
-        # Favorecido do exemplo real (documentos AV/PCV) — dados exatos
+        # Favorecido de exemplo do chefe (documentos AV/PCV) — dados fictícios
         Favorecido.objects.create(
-            full_name='FRANCISCO FERRAZ LARANJEIRA BARBOSA', person_type='EMPLOYEE',
-            registration_number='302856', cpf='558.989.805-63', unit='CNPMF',
-            position='Chefe Geral', chief_name='FRANCISCO FERRAZ LARANJEIRA BARBOSA',
-            email='francisco@embrapa.br', address='Cruz das Almas/BA',
-            bank_info='Banco do Brasil - Ag. 04146 C/C 00000101893',
+            full_name='Helena Costa Exemplo', person_type='EMPLOYEE',
+            registration_number='900002', cpf='900.000.002-56', unit='CNPMF',
+            position='Chefe Geral', chief_name='Helena Costa Exemplo',
+            email='helena.exemplo@embrapa.br', address='Cruz das Almas/BA',
+            bank_info='Banco do Brasil - Ag. 0000-0 C/C 00000-0',
             is_example=True,
         )
 
@@ -252,12 +252,12 @@ class Command(BaseCommand):
         if viagem and not viagem.beneficiaries.exists():
             from apps.travel_requests.models import TravelBeneficiary
             TravelBeneficiary.objects.create(
-                travel_request=viagem, full_name='Cassio Duarte Oliveira',
+                travel_request=viagem, full_name='André Lima Exemplo',
                 beneficiary_type='EMPLOYEE', rate_category='I',
-                registration_number='324308', cpf='635.491.585-72',
+                registration_number='900001', cpf='900.000.001-75',
                 position='Analista', bank_info='Banco do Brasil — agência de exemplo',
                 payment_method='PIX', pix_key_type='EMAIL', pix_key='cassio.exemplo@embrapa.br',
-                pix_holder_name='Cassio Duarte Oliveira', pix_holder_document='39053344705',
+                pix_holder_name='André Lima Exemplo', pix_holder_document='90000000175',
                 start_date=viagem.departure_date, end_date=viagem.return_date,
                 city='Brasília/DF', daily_quantity=D('2.5'), daily_rate=D('160.00'),
                 hotel_value=D('480.00'),
@@ -495,14 +495,14 @@ class Command(BaseCommand):
         lisboa = por_objetivo.get('[EXEMPLO] Missão internacional em Lisboa')
         if lisboa:
             PassportRequest.objects.get_or_create(
-                travel_request=lisboa, holder_name='Cassio Duarte Oliveira',
+                travel_request=lisboa, holder_name='André Lima Exemplo',
                 defaults={'destination_country': 'Portugal', 'status': 'REQUESTED', 'is_example': True},
             )
         if brasilia and not PaymentRequestDoc.objects.filter(status='SUSPENDED').exists():
             aut = PaymentAuthorizationDoc.objects.create(
                 number=proximo_numero('AUTPAG'), amount=Decimal('400.00'), authorized=True,
                 payment_method='PIX', pix_key_type='EMAIL', pix_key='cassio.exemplo@embrapa.br',
-                pix_holder_name='Cassio Duarte Oliveira', pix_holder_document='39053344705',
+                pix_holder_name='André Lima Exemplo', pix_holder_document='90000000175',
                 travel_request=brasilia,
             )
             PaymentRequestDoc.objects.create(
