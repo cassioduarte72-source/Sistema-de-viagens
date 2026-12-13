@@ -1,11 +1,11 @@
 /**
- * Favorito que preenche a tela Nova SV do SDP a partir do texto copiado no SAGU.
+ * Botão Preencher SV: preenche a tela Nova SV do SDP a partir do texto copiado no SAGU.
  *
  * Não clica em Encaminhar, Salvar nem em qualquer botão. Não envia o formulário.
  * A pessoa confere os campos amarelos e clica em Encaminhar ela mesma.
  *
  * O mapa (rótulos e seletores) entra em `iniciar(mapa)` e vai embutido no
- * favorito gerado pela tela Preenchimento no SDP.
+ * botão Preencher SV gerado pela tela Preenchimento no SDP.
  */
 
 export const PREFIXO = 'SAGU-SDP:v1:';
@@ -146,14 +146,15 @@ function controlesEm(docs, container) {
 }
 
 function specDe(entrada) {
-  if (Array.isArray(entrada)) return { rotulos: entrada.filter(Boolean), seletor: '' };
+  if (Array.isArray(entrada)) return { rotulos: entrada.filter(Boolean), seletor: '', lupa: false };
   if (entrada && typeof entrada === 'object') {
     return {
       rotulos: Array.isArray(entrada.rotulos) ? entrada.rotulos.filter(Boolean) : [],
       seletor: entrada.seletor || '',
+      lupa: Boolean(entrada.lupa),
     };
   }
-  return { rotulos: [], seletor: '' };
+  return { rotulos: [], seletor: '', lupa: false };
 }
 
 function combina(rotulos, sinonimos) {
@@ -205,11 +206,25 @@ function acharContainer(docs, ancoras) {
   return null;
 }
 
+function dataChave(texto) {
+  const bruto = String(texto || '').trim();
+  let encontrado = /^(\d{4})-(\d{2})-(\d{2})/.exec(bruto);
+  if (encontrado) return `${encontrado[3]}/${encontrado[2]}/${encontrado[1]}`;
+  encontrado = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(bruto);
+  if (encontrado) return `${encontrado[1]}/${encontrado[2]}/${encontrado[3]}`;
+  return '';
+}
+
 export function escolherOpcao(select, valor) {
   const alvo = normalizar(valor);
-  if (!alvo) return false;
+  const alvoData = dataChave(valor);
+  if (!alvo && !alvoData) return false;
   const opcoes = Array.from(select.options || []);
-  const exata = opcoes.find((op) => normalizar(op.text) === alvo || normalizar(op.value) === alvo);
+  const exata = opcoes.find((op) => {
+    if (alvo && (normalizar(op.text) === alvo || normalizar(op.value) === alvo)) return true;
+    if (!alvoData) return false;
+    return dataChave(op.text) === alvoData || dataChave(op.value) === alvoData;
+  });
   if (!exata) return false;
   select.value = exata.value;
   return true;
@@ -233,8 +248,12 @@ function valorParaCampo(el, valor) {
 
 function disparar(el) {
   const Evento = el.ownerDocument.defaultView.Event;
-  el.dispatchEvent(new Evento('input', { bubbles: true }));
-  el.dispatchEvent(new Evento('change', { bubbles: true }));
+  try {
+    el.dispatchEvent(new Evento('input', { bubbles: true }));
+    el.dispatchEvent(new Evento('change', { bubbles: true }));
+  } catch {
+    /* O SDP pode abrir um alert() nativo ao mudar a data. O usuário clica em OK. */
+  }
 }
 
 function definirValor(el, valor) {
@@ -276,61 +295,338 @@ function marcarRotulo(docs, sinonimos) {
   }
 }
 
-function mostrarResumo(doc, preenchidos, naoEncontrados, faltas) {
+function linhaResumo(box, titulo, itens, cor) {
+  if (!itens.length) return;
+  const bloco = docSeguro(box);
+  bloco.style.marginTop = '8px';
+  bloco.style.color = cor;
+  bloco.textContent = `${titulo}: ${itens.join('; ')}`;
+  box.appendChild(bloco);
+}
+
+function docSeguro(box) {
+  return box.ownerDocument.createElement('div');
+}
+
+function mostrarResumo(doc, preenchidos, manuais, semDado) {
   const antigo = doc.getElementById('sagu-sdp-resumo');
   if (antigo) antigo.remove();
   const box = doc.createElement('div');
   box.id = 'sagu-sdp-resumo';
   box.setAttribute('role', 'status');
   const linha = doc.createElement('div');
-  linha.textContent = `${preenchidos} campos preenchidos, ${naoEncontrados} não encontrados — confira e clique em Encaminhar você mesmo`;
+  linha.textContent = `${preenchidos} campos preenchidos, ${manuais.length} para conferir na mão, ${semDado.length} que o SAGU não tinha — confira e clique em Encaminhar você mesmo`;
   box.appendChild(linha);
-  if (faltas.length) {
-    const extra = doc.createElement('div');
-    extra.style.marginTop = '8px';
-    extra.style.color = '#ffd0d0';
-    extra.textContent = `Não encontrados: ${faltas.join(', ')}`;
-    box.appendChild(extra);
-  }
+  linhaResumo(box, 'Conferir na mão', manuais, '#ffe08a');
+  linhaResumo(box, 'O SAGU não tinha', semDado, '#ffd0d0');
   box.style.cssText = [
     'position:fixed', 'bottom:16px', 'right:16px', 'z-index:2147483647',
     'background:#14532d', 'color:#fff', 'padding:14px 16px', 'border-radius:10px',
-    'max-width:420px', 'font:14px/1.45 Arial,sans-serif',
+    'max-width:460px', 'font:14px/1.45 Arial,sans-serif',
     'box-shadow:0 8px 24px rgba(0,0,0,.3)',
   ].join(';');
   (doc.body || doc.documentElement).appendChild(box);
+}
+
+const BOTOES_PROIBIDOS = ['encaminhar', 'salvar', 'voltar'];
+
+function acionar(el) {
+  const Evento = el.ownerDocument.defaultView.MouseEvent;
+  el.dispatchEvent(new Evento('click', { bubbles: true }));
+}
+
+function botaoMais(raiz) {
+  if (!raiz) return null;
+  const botoes = raiz.querySelectorAll('button, a');
+  for (const botao of botoes) {
+    const cru = (textoDe(botao) || botao.value || '').trim();
+    if (cru === '+' || cru === '＋') return botao;
+    const texto = normalizar(cru);
+    if (BOTOES_PROIBIDOS.includes(texto)) continue;
+    if (texto === 'adicionar') return botao;
+  }
+  return null;
+}
+
+function linhasDeDados(container) {
+  return [...container.querySelectorAll('tr')].filter((tr) => (
+    tr.querySelector('input, select, textarea') && !tr.querySelector('th')
+  ));
+}
+
+function garantirLinhas(container, quantidade) {
+  if (!container || quantidade < 1) return;
+  const secao = container.parentElement || container;
+  let guarda = 0;
+  while (linhasDeDados(container).length < quantidade && guarda < 8) {
+    const botao = botaoMais(secao) || botaoMais(container);
+    if (!botao) break;
+    acionar(botao);
+    guarda += 1;
+  }
 }
 
 function vazio(valor) {
   return valor === undefined || valor === null || String(valor).trim() === '';
 }
 
-export function aplicar(win, payload, mapa) {
+function textoDaTela(docs) {
+  return docs.map((doc) => normalizar((doc.body || doc.documentElement)?.textContent || '')).join(' ');
+}
+
+function conferirFavorecido(docs, campos) {
+  const nome = normalizar(campos.nome_favorecido);
+  const matricula = normalizar(campos.matricula);
+  if (!nome && !matricula) return [];
+  const tela = textoDaTela(docs);
+  const bate = (nome && tela.includes(nome)) || (matricula && tela.includes(matricula));
+  if (bate) return [];
+  const quem = campos.nome_favorecido || campos.matricula;
+  return [`Favorecido da tela não bate com ${quem}. Confira antes de encaminhar.`];
+}
+
+function estaVisivel(el) {
+  let no = el;
+  while (no && no.nodeType === 1) {
+    if (no.hidden) return false;
+    no = no.parentElement;
+  }
+  return true;
+}
+
+function controlesData(alvo) {
+  return [...alvo.querySelectorAll('input, select')].filter((el) => {
+    if (!estaVisivel(el) || el.disabled) return false;
+    if (el.tagName === 'SELECT') return true;
+    const tipo = (el.getAttribute('type') || el.type || '').toLowerCase();
+    return !['checkbox', 'radio', 'hidden', 'button', 'submit', 'file'].includes(tipo);
+  });
+}
+
+function preencherPeriodo(docs, inicio, fim, usados) {
+  const feitos = [];
+  const ausentes = [];
+  if (vazio(inicio) && vazio(fim)) return { feitos, ausentes };
+  for (const doc of docs) {
+    const cels = doc.querySelectorAll('td, th, label');
+    for (const cel of cels) {
+      if (!estaVisivel(cel)) continue;
+      const rotulo = normalizar(textoProprio(cel) || '');
+      if (rotulo !== 'periodo') continue;
+      const tabela = cel.closest('table');
+      if (tabela && normalizar(textoDe(tabela)).includes('qtd')) continue;
+      const alvo = cel.nextElementSibling || cel.parentElement;
+      if (!alvo) continue;
+      const camposData = controlesData(alvo).filter((el) => !usados.has(el));
+      if (camposData.length < 1) continue;
+      [
+        [camposData[0], inicio, 'periodo_inicio', 'Data de ida'],
+        [camposData[1], fim, 'periodo_fim', 'Data de volta'],
+      ].forEach(([el, valor, chave, nome]) => {
+        if (!el || vazio(valor)) return;
+        const ok = definirValor(el, String(valor));
+        usados.add(el);
+        if (ok) {
+          pintar(el, AMARELO, BORDA_AMARELA, 'preenchido');
+          feitos.push(chave);
+        } else {
+          pintar(el, VERMELHO, BORDA_VERMELHA, 'nao-encontrado');
+          ausentes.push(`${nome}: ${valorParaCampo(el, valor)} não está na lista. Escolha na mão.`);
+        }
+      });
+      return { feitos, ausentes };
+    }
+  }
+  return { feitos, ausentes };
+}
+
+const TITULO_TELA = 'solicitacao de viagem nacional para empregado';
+
+function tituloDaTela(docs) {
+  const doc = docs[0];
+  return normalizar((doc && doc.title) || '');
+}
+
+function rotuloVisivel(docs, nomes) {
+  const alvos = nomes.map(normalizar);
+  for (const doc of docs) {
+    const els = doc.querySelectorAll('td, th, label, legend, span, h1, h2, h3');
+    for (const el of els) {
+      if (!estaVisivel(el)) continue;
+      const texto = normalizar(textoProprio(el) || '');
+      if (alvos.includes(texto)) return true;
+    }
+  }
+  return false;
+}
+
+export function telaReconhecida(docs) {
+  if (!tituloDaTela(docs).includes(TITULO_TELA)) return false;
+  return rotuloVisivel(docs, ['meio de transporte', 'roteiro', 'nome', 'empregado', 'matricula', 'favorecido']);
+}
+
+export function formularioCompleto(docs) {
+  return rotuloVisivel(docs, ['meio de transporte', 'roteiro']);
+}
+
+export function passoPesquisa(docs) {
+  if (formularioCompleto(docs)) return false;
+  return rotuloVisivel(docs, ['nome', 'empregado', 'matricula']);
+}
+
+function campoPeriodoUtil(docs) {
+  for (const doc of docs) {
+    const cels = doc.querySelectorAll('td, th, label');
+    for (const cel of cels) {
+      if (!estaVisivel(cel)) continue;
+      if (normalizar(textoProprio(cel) || '') !== 'periodo') continue;
+      const alvo = cel.nextElementSibling || cel.parentElement;
+      if (alvo && controlesData(alvo).length) return true;
+    }
+  }
+  return false;
+}
+
+function ocupado(docs) {
+  return docs.some((doc) => {
+    const marca = doc.querySelector('[aria-busy="true"]');
+    if (marca && estaVisivel(marca)) return true;
+    const spinner = doc.querySelector('.sagu-spinner');
+    return Boolean(spinner && !spinner.hidden && estaVisivel(spinner));
+  });
+}
+
+function esperarRecarga(win) {
+  return new Promise((resolve) => {
+    let viuOcupado = false;
+    const inicio = Date.now();
+    const ver = () => {
+      const docs = documentos(win);
+      const espera = ocupado(docs);
+      const pronto = campoPeriodoUtil(docs);
+      if (espera) viuOcupado = true;
+      const passou = Date.now() - inicio;
+      const estourou = passou > 8000;
+      if (estourou || (pronto && !espera && (viuOcupado || passou > 40))) {
+        resolve({ recarregou: viuOcupado, pronto, estourou });
+        return;
+      }
+      if (!espera && !pronto && passou > 80 && !viuOcupado) {
+        resolve({ recarregou: false, pronto: false, estourou: false });
+        return;
+      }
+      win.setTimeout(ver, 40);
+    };
+    win.setTimeout(ver, 20);
+  });
+}
+
+function dataAnterior(valor) {
+  const chave = dataChave(valor);
+  if (!chave) return false;
+  const partes = chave.split('/');
+  const dia = new Date(Number(partes[2]), Number(partes[1]) - 1, Number(partes[0]));
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  return dia < hoje;
+}
+
+function copiarTexto(win, texto) {
+  const clip = win.navigator && win.navigator.clipboard;
+  if (clip && clip.writeText) {
+    clip.writeText(texto).catch(() => { win.prompt('Copie este texto:', texto); });
+    return;
+  }
+  win.prompt('Copie este texto:', texto);
+}
+
+function mostrarPasso1(doc, win, campos) {
+  const antigo = doc.getElementById('sagu-sdp-resumo');
+  if (antigo) antigo.remove();
+  const box = doc.createElement('div');
+  box.id = 'sagu-sdp-resumo';
+  box.setAttribute('role', 'status');
+  const nome = (campos.nome_favorecido || '').trim();
+  const matricula = (campos.matricula || '').trim();
+  const linha = doc.createElement('div');
+  linha.textContent = `Pesquisa do empregado. Viajante: ${nome || 'sem nome no SAGU'}. Matrícula: ${matricula || 'sem matrícula no SAGU'}. Use a lupa, escolha a pessoa e clique em Continuar. O botão Preencher SV não abre o popup.`;
+  box.appendChild(linha);
+  function botao(id, rotulo, texto) {
+    if (!texto) return;
+    const el = doc.createElement('button');
+    el.type = 'button';
+    el.id = id;
+    el.textContent = rotulo;
+    el.style.cssText = 'margin:8px 8px 0 0;padding:4px 8px;';
+    el.addEventListener('click', (evento) => {
+      evento.preventDefault();
+      copiarTexto(win, texto);
+    });
+    box.appendChild(el);
+  }
+  botao('sagu-copiar-nome', 'Copiar nome', nome);
+  botao('sagu-copiar-matricula', 'Copiar matrícula', matricula);
+  box.style.cssText = [
+    'position:fixed', 'bottom:16px', 'right:16px', 'z-index:2147483647',
+    'background:#14532d', 'color:#fff', 'padding:14px 16px', 'border-radius:10px',
+    'max-width:460px', 'font:14px/1.45 Arial,sans-serif',
+    'box-shadow:0 8px 24px rgba(0,0,0,.3)',
+  ].join(';');
+  (doc.body || doc.documentElement).appendChild(box);
+}
+
+function resultadoDe(passo, preenchidos, manuais, semDado) {
+  return {
+    passo,
+    preenchidos,
+    naoEncontrados: manuais.length,
+    manuais,
+    semDado,
+    faltas: manuais,
+  };
+}
+
+function preencherFormulario(win, payload, mapa) {
   const docs = documentos(win);
   const docPrincipal = docs[0];
   const usados = new Set();
-  const reservados = new Set();
   const grupos = (mapa && mapa.grupos) || {};
   const containers = {};
   Object.entries(grupos).forEach(([nome, grupo]) => {
     const container = acharContainer(docs, grupo.ancoras || []);
     containers[nome] = container;
+    const itens = Array.isArray(payload[nome]) ? payload[nome] : [];
+    if (nome === 'objetivos' && !itens.length && payload.campos && payload.campos.objetivo) {
+      payload.objetivos = [{ descricao: payload.campos.objetivo }];
+    }
+    garantirLinhas(container, (payload[nome] || []).length);
+  });
+
+  const reservados = new Set();
+  Object.values(containers).forEach((container) => {
     if (container) controlesEm(docs, container).forEach((el) => reservados.add(el));
   });
 
   let preenchidos = 0;
-  let naoEncontrados = 0;
-  const faltas = [];
+  const manuais = conferirFavorecido(docs, (payload && payload.campos) || {});
+  const semDado = [];
+  (payload.avisos || []).forEach((aviso) => manuais.push(aviso));
+  const inicio = payload.campos && payload.campos.periodo_inicio;
+  if (dataAnterior(inicio)) {
+    manuais.push('Data de ida anterior a hoje. Se o SDP mostrar um alerta, clique em OK. A justificativa vai em Observações.');
+  }
 
   function tentar(controles, specBruta, valor, nomeLegivel, seletorExtra) {
-    if (vazio(valor)) return;
     const spec = specDe(specBruta);
     const seletor = spec.seletor || seletorExtra || '';
     if (!spec.rotulos.length && !seletor) return;
+    if (vazio(valor)) {
+      semDado.push(nomeLegivel);
+      return;
+    }
     const el = acharControle(controles, spec, usados, seletorExtra);
-    if (!el) {
-      naoEncontrados += 1;
-      faltas.push(nomeLegivel);
+    if (!el || !estaVisivel(el)) {
+      manuais.push(`${nomeLegivel}: rótulo não encontrado`);
       marcarRotulo(docs, spec.rotulos);
       return;
     }
@@ -339,18 +635,27 @@ export function aplicar(win, payload, mapa) {
     if (ok) {
       preenchidos += 1;
       pintar(el, AMARELO, BORDA_AMARELA, 'preenchido');
+      if (spec.lupa) manuais.push(`${nomeLegivel}: a lupa pode exigir confirmação manual`);
     } else {
-      naoEncontrados += 1;
-      faltas.push(nomeLegivel);
+      manuais.push(`${nomeLegivel}: nenhuma opção “${valor}” na lista`);
       pintar(el, VERMELHO, BORDA_VERMELHA, 'nao-encontrado');
     }
   }
 
-  const fora = controlesEm(docs, null).filter((el) => !reservados.has(el));
+  const periodo = preencherPeriodo(docs, inicio, payload.campos && payload.campos.periodo_fim, usados);
+  preenchidos += periodo.feitos.length;
+  periodo.ausentes.forEach((item) => manuais.push(item));
+
+  const fora = controlesEm(docs, null).filter((el) => !reservados.has(el) && !usados.has(el) && estaVisivel(el));
   const seletores = (mapa && mapa.seletores) || {};
   const camposMapa = (mapa && mapa.campos) || {};
   const campos = (payload && payload.campos) || {};
+  const pular = new Set([
+    'periodo_inicio', 'periodo_fim', 'meio_transporte',
+    ...((mapa && mapa.nao_preencher) || []),
+  ]);
   Object.entries(camposMapa).forEach(([chave, spec]) => {
+    if (pular.has(chave)) return;
     tentar(fora, spec, campos[chave], chave, seletores[chave]);
   });
 
@@ -358,23 +663,81 @@ export function aplicar(win, payload, mapa) {
     const itens = Array.isArray(payload[nome]) ? payload[nome] : [];
     const container = containers[nome];
     const colunas = grupo.colunas || {};
-    itens.forEach((item, indice) => {
+    if (!itens.length) {
+      semDado.push(nome);
+      return;
+    }
+    itens.forEach((itemBruto, indice) => {
+      const item = typeof itemBruto === 'string' ? { descricao: itemBruto } : itemBruto;
       Object.entries(colunas).forEach(([coluna, spec]) => {
-        if (!container) {
+        if (!container || !estaVisivel(container)) {
           const specOk = specDe(spec);
-          if ((!specOk.rotulos.length && !specOk.seletor) || vazio(item[coluna])) return;
-          naoEncontrados += 1;
-          faltas.push(`${nome} ${indice + 1}: ${coluna}`);
+          if ((!specOk.rotulos.length && !specOk.seletor) || vazio(item[coluna])) {
+            if (vazio(item[coluna])) semDado.push(`${nome} ${indice + 1}: ${coluna}`);
+            return;
+          }
+          manuais.push(`${nome} ${indice + 1}: ${coluna} — seção não encontrada`);
           return;
         }
-        const controles = controlesEm([container.ownerDocument], container);
+        const controles = controlesEm([container.ownerDocument], container)
+          .filter((el) => estaVisivel(el));
         tentar(controles, spec, item[coluna], `${nome} ${indice + 1}: ${coluna}`, '');
       });
     });
   });
 
-  mostrarResumo(docPrincipal, preenchidos, naoEncontrados, faltas);
-  return { preenchidos, naoEncontrados, faltas };
+  mostrarResumo(docPrincipal, preenchidos, manuais, semDado);
+  return resultadoDe('formulario', preenchidos, manuais, semDado);
+}
+
+export function aplicar(win, payload, mapa) {
+  const docs = documentos(win);
+  const docPrincipal = docs[0];
+  const campos = (payload && payload.campos) || {};
+  if (!telaReconhecida(docs)) {
+    mostrarAviso(docPrincipal, 'Esta página não é a Nova SV (título ou rótulos diferentes). Nada foi preenchido.');
+    return Promise.resolve(resultadoDe('desconhecida', 0, [], []));
+  }
+  if (passoPesquisa(docs)) {
+    mostrarPasso1(docPrincipal, win, campos);
+    return Promise.resolve(resultadoDe('pesquisa', 0, [], []));
+  }
+
+  const mapaCampos = (mapa && mapa.campos) || {};
+  const seletores = (mapa && mapa.seletores) || {};
+  if (vazio(campos.meio_transporte)) {
+    const preenchido = preencherFormulario(win, payload, mapa);
+    preenchido.semDado.push('meio_transporte');
+    return Promise.resolve(preenchido);
+  }
+
+  const usadosMeio = new Set();
+  const controles = controlesEm(docs, null).filter((el) => estaVisivel(el));
+  const meio = acharControle(
+    controles, specDe(mapaCampos.meio_transporte), usadosMeio, seletores.meio_transporte,
+  );
+  let avisoMeio = '';
+  if (!meio) {
+    avisoMeio = 'meio_transporte: rótulo não encontrado';
+  } else if (!definirValor(meio, String(campos.meio_transporte))) {
+    avisoMeio = `meio_transporte: nenhuma opção “${campos.meio_transporte}” na lista`;
+    pintar(meio, VERMELHO, BORDA_VERMELHA, 'nao-encontrado');
+  } else {
+    pintar(meio, AMARELO, BORDA_AMARELA, 'preenchido');
+  }
+
+  return esperarRecarga(win).then((espera) => {
+    const pronto = preencherFormulario(win, payload, mapa);
+    if (!avisoMeio) pronto.preenchidos += 1;
+    else pronto.manuais.push(avisoMeio);
+    if (espera.estourou) {
+      pronto.manuais.push('O formulário não terminou de recarregar depois do meio de transporte.');
+    }
+    mostrarResumo(documentos(win)[0], pronto.preenchidos, pronto.manuais, pronto.semDado);
+    pronto.naoEncontrados = pronto.manuais.length;
+    pronto.faltas = pronto.manuais;
+    return pronto;
+  });
 }
 
 export function decodificar(texto) {

@@ -14,6 +14,7 @@ export default function Configuracao() {
   const [mapaTexto, setMapaTexto] = useState('');
   const [mapaPersonalizado, setMapaPersonalizado] = useState(false);
   const [modo, setModo] = useState({ aprovacao_no_sdp: true, solicitante_copia_sdp: false });
+  const [meios, setMeios] = useState([]);
 
   function carregar() {
     api.diariasConfig().then(setDiarias).catch((e) => setErro(firstError(e)));
@@ -24,6 +25,7 @@ export default function Configuracao() {
       setMapaPersonalizado(Boolean(r.personalizado));
     }).catch(() => {});
     api.modoAprovacao().then(setModo).catch(() => {});
+    api.meiosTransporte().then((r) => setMeios(r.meios || [])).catch(() => {});
   }
   useEffect(carregar, []);
 
@@ -58,7 +60,7 @@ export default function Configuracao() {
       const r = await api.salvarMapaRotulos(mapa);
       setMapaTexto(JSON.stringify(r.mapa, null, 2));
       setMapaPersonalizado(Boolean(r.personalizado));
-      setMsg('Mapa de rótulos salvo. Arraste de novo o favorito na página Preenchimento no SDP.');
+      setMsg('Mapa de rótulos salvo. Na página Preenchimento no SDP, arraste de novo o botão Preencher SV para a barra de favoritos.');
     } catch (e) { setErro(firstError(e)); }
   }
 
@@ -68,7 +70,7 @@ export default function Configuracao() {
       const r = await api.restaurarMapaRotulos();
       setMapaTexto(JSON.stringify(r.mapa, null, 2));
       setMapaPersonalizado(false);
-      setMsg('Mapa de rótulos voltou ao padrão. Arraste o favorito de novo.');
+      setMsg('Mapa de rótulos voltou ao padrão. Arraste de novo o botão Preencher SV para a barra de favoritos.');
     } catch (e) { setErro(firstError(e)); }
   }
 
@@ -89,11 +91,37 @@ export default function Configuracao() {
             onChange={(e) => setModo((atual) => ({ ...atual, aprovacao_no_sdp: e.target.checked }))} />
           {' '}Aprovação no SDP
         </label>
-        <label style={{ display: 'block', marginBottom: 8 }}>
-          <input type="checkbox" checked={!!modo.solicitante_copia_sdp}
-            onChange={(e) => setModo((atual) => ({ ...atual, solicitante_copia_sdp: e.target.checked }))} />
-          {' '}Solicitante também pode copiar para o SDP
-        </label>
+        <div className="field" style={{ maxWidth: 420, margin: '10px 0' }}>
+          <label htmlFor="quem-envia-sdp">Quem leva a viagem ao SDP</label>
+          <select id="quem-envia-sdp" value={modo.quem_envia_sdp || 'LOGISTICA'}
+            onChange={(e) => setModo((atual) => ({
+              ...atual,
+              quem_envia_sdp: e.target.value,
+              solicitante_copia_sdp: e.target.value === 'SOLICITANTE',
+            }))}>
+            <option value="LOGISTICA">Logística (fila Enviar ao SDP)</option>
+            <option value="SOLICITANTE">Próprio solicitante</option>
+          </select>
+          <span className="hint">No segundo modo, o solicitante copia os dados e cola o número na viagem dele. A aprovação continua no SDP.</span>
+        </div>
+        <div className="field" style={{ maxWidth: 420, margin: '10px 0' }}>
+          <span className="hint">Rótulos que o botão Preencher SV procura no campo Meio de Transporte. A comparação ignora acento e maiúsculas.</span>
+          {meios.filter((item) => item.value !== 'RIVER_ROAD').map((item) => (
+            <label key={item.value} style={{ display: 'block', marginTop: 6 }}>
+              {item.value}
+              <input value={item.label} onChange={(e) => setMeios((lista) => lista.map((atual) => (
+                atual.value === item.value ? { ...atual, label: e.target.value } : atual
+              )))} />
+            </label>
+          ))}
+          <button className="btn ghost" type="button" style={{ marginTop: 8 }} onClick={() => {
+            const rotulos = {};
+            meios.forEach((item) => { rotulos[item.value] = item.label; });
+            api.salvarMeiosTransporte(rotulos)
+              .then((r) => { setMeios(r.meios || []); setMsg('Meios de transporte atualizados.'); })
+              .catch((e) => setErro(firstError(e)));
+          }}>Salvar meios</button>
+        </div>
         <button className="btn" type="button" onClick={() => api.salvarModoAprovacao(modo)
           .then((r) => { setModo(r); setMsg('Modo de aprovação atualizado.'); })
           .catch((e) => setErro(firstError(e)))}>
@@ -125,12 +153,12 @@ export default function Configuracao() {
       <div className="card block">
         <h3>Rótulos da tela Nova SV</h3>
         <p className="hint">
-          Cada campo lista os textos que o favorito procura na tela do SDP
+          Cada campo lista os textos que o botão Preencher SV procura na tela do SDP
           (rótulo, célula anterior, placeholder ou title).
           Em <span className="mono">seletores</span> dá para colocar um seletor CSS quando o HTML real for conhecido,
           por exemplo <span className="mono">input[name=matricula]</span>.
           Lista vazia desliga o campo. {mapaPersonalizado ? 'Há um mapa personalizado.' : 'Está no mapa padrão.'}
-          {' '}Depois de salvar, abra Preenchimento no SDP e arraste o favorito outra vez.
+          {' '}Depois de salvar, abra Preenchimento no SDP e arraste de novo o botão Preencher SV para a barra de favoritos.
         </p>
         <div className="field">
           <label htmlFor="mapa-rotulos">Mapa (JSON)</label>

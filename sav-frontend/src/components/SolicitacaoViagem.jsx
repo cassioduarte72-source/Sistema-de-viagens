@@ -102,6 +102,10 @@ const NATUREZAS = [
   ['EVENT_FEE', 'Serviços - Taxa de inscrição em eventos'],
 ];
 const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR') : '—');
+function hojeLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 // Dias de antecedência entre hoje e a data de saída
 function diasAntecedencia(dateStr) {
@@ -122,6 +126,7 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
     transport_means: 'AIR',
     departure_date: '', return_date: '',
     itinerary: '', objective: '', observations: '', justificativa: '',
+    retroactive_justification: '',
     cost_type: '', vehicle_fleet: 'NAO',
   });
   const [diarias, setDiarias] = useState([EMPTY_DIARIA()]);
@@ -242,6 +247,7 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
         itinerary: form.itinerary,
         objective: form.objective,
         observations: form.observations,
+        retroactive_justification: form.retroactive_justification,
         exceptionality_justification: form.justificativa,
       });
 
@@ -443,6 +449,17 @@ export default function SolicitacaoViagem({ user, onDone, onCancel }) {
           <div className="val"><textarea rows={2} value={form.objective} onChange={set('objective')} />{fe('objective')}</div></div>
         <div className="sdp-row"><div className="lbl">Observações:</div>
           <div className="val"><textarea rows={2} value={form.observations} onChange={set('observations')} /></div></div>
+        {form.departure_date && form.departure_date < hojeLocal() && (
+          <div className="sdp-row"><div className="lbl">Justificativa da data retroativa:</div>
+            <div className="val">
+              <textarea rows={2} value={form.retroactive_justification}
+                onChange={set('retroactive_justification')} />
+              <span style={{ fontSize: 12, color: '#667' }}>
+                O SDP pode pedir para justificar a ida anterior a hoje. O botão Preencher SV leva este texto para Observações.
+              </span>
+            </div>
+          </div>
+        )}
         <div className="sdp-row">
           <div className="lbl">Justificativa{precisaJustificativa && <span className="req">*</span>}:</div>
           <div className="val">

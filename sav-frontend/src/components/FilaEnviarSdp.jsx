@@ -40,7 +40,7 @@ export default function FilaEnviarSdp({ embutida = false }) {
         ? linha.id_linha.slice('viajante:'.length) : '');
       await navigator.clipboard.writeText(r.texto);
       setCopiado(linha.id_linha);
-      setMsg(`Pacote de ${linha.viajante} copiado. Abra a Nova SV no SDP e use o favorito.`);
+      setMsg(`Pacote de ${linha.viajante} copiado. Abra a Nova SV no SDP e clique no botão Preencher SV.`);
     } catch (e) { setErro(firstError(e)); }
   }
 
@@ -76,6 +76,9 @@ export default function FilaEnviarSdp({ embutida = false }) {
       {msg && <div className="alert warn" role="status">{msg}</div>}
       {modo && !modo.aprovacao_no_sdp && (
         <div className="alert warn">Aprovação no SDP está desligada. Esta fila não recebe viagens; a aprovação é a do próprio SAGU.</div>
+      )}
+      {modo?.quem_envia_sdp === 'SOLICITANTE' && (
+        <div className="alert warn">Nesta instalação o próprio solicitante leva a viagem ao SDP. A fila da logística fica vazia.</div>
       )}
       <div className="card block" id="filtros-fila-sdp">
         <div className="grid4">

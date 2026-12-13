@@ -113,7 +113,10 @@ class TestPayloadNovaSv(TestCase):
             executing_unit='UEXE', action_plan='PA-01', cost_center='CC-77',
             funding_source='0100',
         )
-        viagem = _viagem(dono, research_activity=atividade)
+        viagem = _viagem(
+            dono, research_activity=atividade,
+            retroactive_justification='Data fictícia anterior a hoje.',
+        )
         ApprovalDecision.objects.create(
             travel_request=viagem, sequence=4, step_code='ORD', step_name='Ordenador',
             required_role='DIRECTOR', decision='APPROVED', actor=paulo,
@@ -155,6 +158,7 @@ class TestPayloadNovaSv(TestCase):
         assert campos['periodo_fim'] == '2026-04-17'
         assert campos['roteiro'] == 'Cruz das Almas - Salvador'
         assert 'amostras fictícias' in campos['observacoes']
+        assert 'Data fictícia anterior a hoje.' in campos['observacoes']
         assert payload['avisos'] == []
         assert payload['diarias'][0]['quantidade'] == '2,5'
         assert payload['diarias'][0]['localidade'] == 'Salvador/BA'
@@ -164,7 +168,11 @@ class TestPayloadNovaSv(TestCase):
             'justificativa': 'Hotel fictício',
             'valor': '350,00',
         }
-        assert payload['trechos'] == [{'origem': 'SSA', 'destino': 'BSB', 'data': '2026-04-15'}]
+        assert payload['trechos'][0]['origem'] == 'SSA'
+        assert payload['trechos'][0]['destino'] == 'BSB'
+        assert payload['trechos'][0]['data'] == '2026-04-15'
+        assert payload['diarias'][0]['valor_base'] == '160,00'
+        assert payload['objetivos'] == [{'descricao': 'Congresso'}]
         texto = texto_area_transferencia(payload)
         assert texto.startswith(PREFIXO)
         cru = json.loads(base64.b64decode(texto[len(PREFIXO):]))
@@ -200,9 +208,18 @@ class TestPayloadNovaSv(TestCase):
         viagem = _viagem(dono, objective='Almoço de confraternização da equipe de exemplo')
         payload = montar_payload_nova_sv(viagem)
         assert payload['campos']['objetivo'] == ''
-        assert payload['avisos'] == [AVISO_OBJETIVO]
+        assert AVISO_OBJETIVO in payload['avisos']
+        assert any('retroativa' in aviso for aviso in payload['avisos'])
         assert AVISO_OBJETIVO in payload['campos']['observacoes']
         assert 'amostras fictícias' in payload['campos']['observacoes']
+
+    def test_rotulo_de_meio_configuravel(self):
+        from apps.travel_requests.meios_sdp import definir_rotulos
+        dono = _pessoa('meio', 'REQUESTER', 'Meio Exemplo', 'MAT-6100')
+        definir_rotulos({'COMPANY': 'Veiculo da empresa'})
+        viagem = _viagem(dono, transport_means='COMPANY')
+        payload = montar_payload_nova_sv(viagem)
+        assert payload['campos']['meio_transporte'] == 'Veiculo da empresa'
 
 
 class TestNumeroSvApi(TestCase):
@@ -269,7 +286,7 @@ class TestNumeroSvApi(TestCase):
         self.client.force_authenticate(user=self.dono.user)
         leitura = self.client.get('/api/v1/sdp/mapa-rotulos/')
         assert leitura.status_code == 200
-        assert 'tipo_viagem' in leitura.data['mapa']['campos']
+        assert 'meio_transporte' in leitura.data['mapa']['campos']
         assert leitura.data['personalizado'] is False
         bloqueado = self.client.put(
             '/api/v1/sdp/mapa-rotulos/',
@@ -294,12 +311,12 @@ class TestNumeroSvApi(TestCase):
         assert ok.data['personalizado'] is True
         assert ok.data['mapa']['campos']['objetivo'] == ['Finalidade']
         assert ok.data['mapa']['seletores']['matricula'] == 'input[name=matricula]'
-        assert 'tipo_viagem' in ok.data['mapa']['campos']
+        assert 'meio_transporte' in ok.data['mapa']['campos']
 
         restaurado = self.client.post('/api/v1/sdp/restaurar-mapa-rotulos/', {}, format='json')
         assert restaurado.status_code == 200
         assert restaurado.data['personalizado'] is False
-        assert restaurado.data['mapa']['campos']['objetivo'] == ['Objetivo da viagem', 'Objetivo']
+        assert restaurado.data['mapa']['campos']['meio_transporte'] == ['Meio de Transporte', 'Meio de transporte']
 
     def test_registrar_igual_nao_move_a_data(self):
         self.viagem.numero_sv_sdp = 'CNPMF-000004/2026'

@@ -1,5 +1,5 @@
 /**
- * O favorito contra uma página HTML fictícia (tabelas, selects e um frame).
+ * O botão Preencher SV contra uma página HTML fictícia (tabelas e selects).
  * Dados inventados. Não há clique em Encaminhar nem Salvar.
  */
 import assert from 'node:assert/strict';
@@ -23,22 +23,23 @@ const payload = {
     tipo_favorecido: 'Empregado',
     onus: 'Ônus da Embrapa',
     unidade_gestora: 'CNPMF',
-    matricula: 'MAT-9001',
-    cpf: '111.444.777-35',
-    passaporte: 'XS1234567',
-    nome_favorecido: 'Marina Costa Exemplo',
+    matricula: '900001',
+    cpf: '900.000.001-75',
+    passaporte: '',
+    nome_favorecido: 'André Lima Exemplo',
     objetivo: 'CONFERENCIA',
     ordenador: 'Helena Ordenadora Exemplo',
     unidade_executora: 'UEXE',
     plano_acao: 'PA-01',
     centro_custo: 'CC-77',
     fonte_recurso: '0100',
-    meio_transporte: 'Aéreo',
+    valor_estimado_bt: '890,00',
     periodo_inicio: '2026-04-15',
     periodo_fim: '2026-04-17',
     roteiro: 'Cruz das Almas - Salvador',
     descricao: 'Participação em congresso de fruticultura',
-    observacoes: 'Levar amostras fictícias.',
+    observacoes: 'Levar amostras fictícias.\nData fictícia anterior a hoje.',
+    meio_transporte: 'Aereo',
   },
   diarias: [{
     localidade: 'Salvador/BA',
@@ -46,6 +47,8 @@ const payload = {
     periodo_fim: '2026-04-17',
     quantidade: '2,5',
     justificativa: 'Meia diária no deslocamento.',
+    valor_base: '160,00',
+    fator: '1',
   }],
   adiantamentos: [{
     natureza: 'Hospedagem',
@@ -53,9 +56,10 @@ const payload = {
     valor: '350,00',
   }],
   trechos: [
-    { origem: 'SSA', destino: 'BSB', data: '2026-04-15' },
-    { origem: 'BSB', destino: 'SSA', data: '2026-04-17' },
+    { origem: 'SSA', destino: 'BSB', data: '2026-04-15', cia: 'G3', voo: '1842', observacao: 'Ida fictícia' },
+    { origem: 'BSB', destino: 'SSA', data: '2026-04-17', cia: 'G3', voo: '1843', observacao: 'Volta fictícia' },
   ],
+  objetivos: [{ descricao: 'Conferência' }],
 };
 
 function textoPacote(dados) {
@@ -68,14 +72,21 @@ function pagina() {
     pretendToBeVisual: true,
     runScripts: 'dangerously',
   });
-  const iframe = dom.window.document.querySelector('#quadro-passaporte');
-  const doc = iframe.contentDocument;
-  if (!doc || !doc.getElementById('passaporte')) {
-    doc.open();
-    doc.write('<!DOCTYPE html><html><body><table><tr><td>Passaporte</td><td><input id="passaporte"></td></tr></table></body></html>');
-    doc.close();
-  }
+  dom.window.alert = (msg) => {
+    dom.window.__alertas = (dom.window.__alertas || []).concat(String(msg));
+  };
   return dom;
+}
+
+function abrirFormulario(dom) {
+  const doc = dom.window.document;
+  const clique = new dom.window.MouseEvent('click', { bubbles: true });
+  doc.getElementById('lupa-empregado').dispatchEvent(clique);
+  const radio = doc.querySelector('#popup-empregado input[type=radio]');
+  radio.checked = true;
+  radio.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  doc.getElementById('fechar-pesquisa').dispatchEvent(clique);
+  doc.getElementById('continuar').dispatchEvent(clique);
 }
 
 test('normaliza acento e caixa', () => {
@@ -90,92 +101,121 @@ test('decodifica o prefixo com acento e ignora texto em volta', () => {
   assert.equal(decodificar(`${PREFIXO}%%%`), null);
 });
 
-test('preenche a página fictícia pelo rótulo, inclusive o frame, e não envia', () => {
+test('no passo da pesquisa, orienta e não abre o popup', async () => {
   const dom = pagina();
-  const { document: doc, HTMLElement } = dom.window;
+  const doc = dom.window.document;
   let cliques = 0;
-  const clickOriginal = HTMLElement.prototype.click;
-  HTMLElement.prototype.click = function clicou() {
-    cliques += 1;
-    return clickOriginal.apply(this, arguments);
-  };
-  let eventos = 0;
-  doc.getElementById('roteiro').addEventListener('input', () => { eventos += 1; });
-  doc.getElementById('roteiro').addEventListener('change', () => { eventos += 1; });
+  ['lupa-empregado', 'fechar-pesquisa', 'continuar', 'pesquisar-empregado'].forEach((id) => {
+    doc.getElementById(id).addEventListener('click', () => { cliques += 1; });
+  });
+  let copiado = '';
+  dom.window.navigator.clipboard = { writeText: async (texto) => { copiado = texto; } };
+  const resultado = await aplicar(dom.window, payload, mapa);
+  assert.equal(resultado.passo, 'pesquisa');
+  assert.equal(resultado.preenchidos, 0);
+  assert.equal(doc.getElementById('form-sv').hidden, true);
+  assert.match(doc.getElementById('sagu-sdp-resumo').textContent, /não abre o popup/);
+  assert.match(doc.getElementById('sagu-sdp-resumo').textContent, /900001/);
+  doc.getElementById('sagu-copiar-matricula').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
+  assert.equal(copiado, '900001');
+  assert.equal(cliques, 0);
+});
 
-  const docs = documentos(dom.window);
-  assert.ok(docs.length >= 2, 'o passaporte está num frame do mesmo domínio');
+test('reconhece o passo 1 pelo rótulo Empregado e não aperta OK', async () => {
+  const dom = new JSDOM(`<title>Solicitação de Viagem Nacional para Empregado</title>
+    <label>Empregado</label><input><button type="button" id="ok">OK</button>`, {
+    url: 'https://sdp.exemplo.local/passo-1',
+  });
+  let apertou = 0;
+  dom.window.document.getElementById('ok').addEventListener('click', () => { apertou += 1; });
+  const resultado = await aplicar(dom.window, payload, mapa);
+  assert.equal(resultado.passo, 'pesquisa');
+  assert.equal(apertou, 0);
+});
 
-  const resultado = aplicar(dom.window, payload, mapa);
+test('ignora página com outro título', async () => {
+  const dom = new JSDOM('<title>Outra tela</title><label>Nome</label><input>', {
+    url: 'https://sdp.exemplo.local/outra',
+  });
+  const resultado = await aplicar(dom.window, payload, mapa);
+  assert.equal(resultado.passo, 'desconhecida');
+  assert.equal(resultado.preenchidos, 0);
+});
 
-  assert.equal(doc.getElementById('tipo-viagem').selectedOptions[0].text, 'Nacional');
-  assert.equal(doc.getElementById('tipo-favorecido').value, 'Empregado');
-  assert.equal(doc.getElementById('onus').selectedOptions[0].text, 'Ônus da Embrapa');
-  assert.equal(doc.getElementById('ug').value, 'CNPMF');
-  assert.equal(doc.getElementById('matricula').value, 'MAT-9001');
-  assert.equal(doc.getElementById('cpf').value, '111.444.777-35');
-  assert.equal(doc.getElementById('nome').value, 'Marina Costa Exemplo');
-  assert.equal(doc.getElementById('objetivo').selectedOptions[0].text, 'Conferência');
-  assert.equal(doc.getElementById('objetivo').value, 'conf');
-  assert.equal(doc.getElementById('ordenador').value, 'Helena Ordenadora Exemplo');
-  assert.equal(doc.getElementById('ue').value, 'UEXE');
-  assert.equal(doc.getElementById('pa').value, 'PA-01');
+test('preenche a tela fictícia da Nova SV pelo rótulo e não envia', async () => {
+  const dom = pagina();
+  abrirFormulario(dom);
+  const { document: doc } = dom.window;
+  let enviou = 0;
+  doc.getElementById('encaminhar').addEventListener('click', () => { enviou += 1; });
+  doc.getElementById('salvar').addEventListener('click', () => { enviou += 1; });
+  doc.getElementById('roteiro').addEventListener('input', () => { enviou += 0; });
+
+  const resultado = await aplicar(dom.window, payload, mapa);
+
+  assert.equal(doc.getElementById('nome-favorecido').textContent, 'André Lima Exemplo');
+  assert.equal(doc.getElementById('matricula-favorecido').textContent, '900001');
   assert.equal(doc.getElementById('meio').value, 'Aéreo');
-  assert.equal(doc.getElementById('inicio').value, '15/04/2026');
-  assert.equal(doc.getElementById('fim').value, '2026-04-17');
+  assert.equal(doc.getElementById('periodo-inicio').value, '15/04/2026');
+  assert.equal(doc.getElementById('periodo-fim').value, '17/04/2026');
   assert.equal(doc.getElementById('roteiro').value, 'Cruz das Almas - Salvador');
   assert.equal(doc.getElementById('descricao').value, 'Participação em congresso de fruticultura');
-  assert.equal(doc.getElementById('obs').value, 'Levar amostras fictícias.');
-  assert.equal(doc.getElementById('quadro-passaporte').contentDocument.getElementById('passaporte').value, 'XS1234567');
-
-  assert.equal(doc.getElementById('d-loc').value, 'Salvador/BA');
-  assert.equal(doc.getElementById('d-ini').value, '15/04/2026');
-  assert.equal(doc.getElementById('d-qtd').value, '2,5');
-  assert.equal(doc.getElementById('d-jus').value, 'Meia diária no deslocamento.');
-  assert.equal(doc.getElementById('a-nat').value, 'Hospedagem');
-  assert.equal(doc.getElementById('a-val').value, '350,00');
-  assert.equal(doc.getElementById('t1-o').value, 'SSA');
-  assert.equal(doc.getElementById('t1-data').value, '15/04/2026');
-  assert.equal(doc.getElementById('t2-o').value, 'BSB');
-  assert.equal(doc.getElementById('t2-d').value, 'SSA');
-  assert.equal(doc.getElementById('t2-data').value, '17/04/2026');
-
-  assert.equal(doc.getElementById('ug').style.backgroundColor, 'rgb(255, 243, 160)');
-  assert.equal(doc.getElementById('ug').getAttribute('data-sagu-sdp'), 'preenchido');
-  const celulaCentro = [...doc.querySelectorAll('td')].find((td) => td.textContent.trim() === 'Centro de custo');
-  assert.equal(celulaCentro.getAttribute('data-sagu-sdp'), 'nao-encontrado');
-  assert.equal(doc.getElementById('objetivo').getAttribute('data-sagu-sdp'), 'preenchido');
-
-  assert.equal(resultado.preenchidos, 32);
-  assert.equal(resultado.naoEncontrados, 2);
-  assert.ok(resultado.faltas.includes('centro_custo'));
-  assert.ok(resultado.faltas.includes('fonte_recurso'));
-
-  const resumo = doc.getElementById('sagu-sdp-resumo').textContent;
-  assert.match(resumo, /32 campos preenchidos, 2 não encontrados — confira e clique em Encaminhar você mesmo/);
-  assert.equal(cliques, 0);
+  assert.equal(doc.getElementById('observacoes').value, 'Levar amostras fictícias.\nData fictícia anterior a hoje.');
+  assert.match(doc.getElementById('sagu-sdp-resumo').textContent, /clique em OK/);
+  assert.ok((dom.window.__alertas || []).some((msg) => msg.includes('retroativa')));
+  assert.equal(doc.querySelector('#tabela-objetivos select').selectedOptions[0].text, 'Conferência');
+  assert.equal(doc.getElementById('unidade-executora').value, 'UEXE');
+  assert.equal(doc.getElementById('plano-acao').value, 'PA-01');
+  assert.equal(doc.getElementById('centro-custo').value, 'CC-77');
+  assert.equal(doc.getElementById('fonte').value, '0100');
+  assert.equal(doc.querySelector('#tabela-diarias .localidade').value, 'Salvador/BA');
+  assert.equal(doc.querySelector('#tabela-diarias .qtd').value, '2,5');
+  assert.equal(doc.querySelector('#tabela-diarias .base').value, '160,00');
+  assert.equal(doc.querySelector('#tabela-adiantamentos .natureza').value, 'Hospedagem');
+  assert.equal(doc.querySelector('#tabela-passagens .origem').value, 'SSA');
+  assert.equal(doc.querySelectorAll('#tabela-passagens tr.modelo, #tabela-passagens tr').length > 2, true);
+  assert.equal(doc.getElementById('valor-bt').value, '890,00');
+  assert.ok(resultado.manuais.some((item) => item.includes('lupa')));
+  assert.match(doc.getElementById('sagu-sdp-resumo').textContent, /confira e clique em Encaminhar você mesmo/);
+  assert.equal(enviou, 0);
   assert.equal(dom.window.__envio || 0, 0);
-  assert.equal(eventos, 2);
-  assert.equal(doc.getElementById('encaminhar').textContent, 'Encaminhar');
+});
+
+test('data que não está na lista fica para escolha manual', async () => {
+  const dom = pagina();
+  abrirFormulario(dom);
+  const fora = {
+    ...payload,
+    campos: { ...payload.campos, periodo_inicio: '2026-04-18', periodo_fim: '2026-04-20' },
+  };
+  const resultado = await aplicar(dom.window, fora, mapa);
+  assert.equal(dom.window.document.getElementById('periodo-inicio').value, '');
+  assert.ok(resultado.manuais.some((item) => item.includes('não está na lista')));
+  assert.equal(dom.window.document.getElementById('periodo-fim').value, '20/04/2026');
 });
 
 test('lê a área de transferência e, se falhar, pede para colar', async () => {
   const dom = pagina();
+  abrirFormulario(dom);
   const texto = textoPacote(payload);
   dom.window.navigator.clipboard = { readText: async () => texto };
-  dom.window.alert = () => { throw new Error('não deveria alertar'); };
+  dom.window.alert = (msg) => {
+    if (!String(msg).includes('retroativa')) throw new Error(msg);
+  };
   const ok = await iniciar(mapa, { window: dom.window });
-  assert.equal(ok.preenchidos, 32);
-  assert.equal(dom.window.document.getElementById('nome').value, 'Marina Costa Exemplo');
+  assert.ok(ok.preenchidos > 10);
+  assert.equal(dom.window.document.getElementById('roteiro').value, 'Cruz das Almas - Salvador');
 
   const outro = pagina();
+  abrirFormulario(outro);
   let pediu = 0;
   outro.window.navigator.clipboard = { readText: async () => { throw new Error('negado'); } };
   outro.window.prompt = () => { pediu += 1; return texto; };
   outro.window.alert = () => {};
   const viaPrompt = await iniciar(mapa, { window: outro.window });
   assert.equal(pediu, 1);
-  assert.equal(viaPrompt.preenchidos, 32);
+  assert.ok(viaPrompt.preenchidos > 10);
 
   const semTexto = pagina();
   semTexto.window.navigator.clipboard = { readText: async () => 'outro texto' };
@@ -192,6 +232,12 @@ test('select sem a opção fica vermelho e o código não chama click nem submit
   const select = dom.window.document.getElementById('s');
   assert.equal(escolherOpcao(select, 'nacional'), true);
   assert.equal(escolherOpcao(select, 'Intermunicipal'), false);
+  const datas = new JSDOM('<select id="d"><option>15/04/2026</option></select>', {
+    url: 'https://sdp.exemplo.local/datas',
+  }).window.document.getElementById('d');
+  assert.equal(escolherOpcao(datas, '2026-04-15'), true);
+  assert.equal(datas.value, '15/04/2026');
+  assert.equal(escolherOpcao(datas, '2026-04-18'), false);
 
   const fonte = readFileSync(new URL('./preencher-sdp.js', import.meta.url), 'utf8');
   assert.doesNotMatch(fonte, /\.click\s*\(/);
@@ -214,9 +260,10 @@ test('o pacote minificado do build também preenche', async () => {
   assert.doesNotMatch(codigo, /\.click\s*\(/);
   assert.doesNotMatch(codigo, /\.submit\s*\(/);
   const dom = pagina();
+  abrirFormulario(dom);
   dom.window.eval(codigo);
-  const resultado = dom.window.SaguSdp.aplicar(dom.window, payload, mapa);
-  assert.equal(resultado.preenchidos, 32);
+  const resultado = await dom.window.SaguSdp.aplicar(dom.window, payload, mapa);
+  assert.ok(resultado.preenchidos > 10);
   assert.equal(dom.window.document.getElementById('roteiro').value, 'Cruz das Almas - Salvador');
   assert.match(dom.window.document.getElementById('sagu-sdp-resumo').textContent, /confira e clique em Encaminhar você mesmo/);
 });

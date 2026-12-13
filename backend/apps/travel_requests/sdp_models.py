@@ -469,8 +469,8 @@ class SdpRotuloMapa(BaseModel):
     """
     Mapa rótulo → campo do preenchimento assistido na tela Nova SV.
     Vazio significa: usar o arquivo padrão. A tela Configuração grava
-    sinônimos e seletores aqui, sem novo deploy do favorito até a pessoa
-    arrastar o bookmarklet de novo (o mapa vai embutido nele).
+    sinônimos e seletores aqui. O mapa entra no botão Preencher SV: depois
+    de salvar, a pessoa arrasta o botão de novo para a barra de favoritos.
     """
     mapa = models.JSONField(default=dict, blank=True, verbose_name='Mapa')
     note = models.CharField(max_length=200, blank=True, verbose_name='Nota')

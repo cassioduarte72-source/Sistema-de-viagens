@@ -81,6 +81,8 @@ export const api = {
   sdpNovaSv: (id, viajante) => request(
     `/travel-requests/${id}/sdp-nova-sv/${viajante ? `?viajante=${encodeURIComponent(viajante)}` : ''}`,
   ),
+  meiosTransporte: () => request('/sdp/meios-transporte/'),
+  salvarMeiosTransporte: (rotulos) => request('/sdp/meios-transporte/', { method: 'PUT', body: { rotulos } }),
   modoAprovacao: () => request('/sdp/modo-aprovacao/'),
   salvarModoAprovacao: (body) => request('/sdp/modo-aprovacao/', { method: 'PUT', body }),
   filaSdp: (q) => request(`/sdp/fila-envio/${q ? `?${q}` : ''}`),

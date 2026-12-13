@@ -1,8 +1,8 @@
 """
-Payload da tela Nova SV do SDP legado e o mapa de rótulos do bookmarklet.
+Payload da tela Nova SV do SDP legado e o mapa de rótulos do botão Preencher SV.
 
 O SDP da Sede não tem API. O SAGU monta os dados; a pessoa copia um texto
-`SAGU-SDP:v1:<base64>` e um favorito do navegador preenche a tela. Ela
+`SAGU-SDP:v1:<base64>` e o botão Preencher SV preenche a tela. Ela
 mesma clica em Encaminhar e cola o número da SV de volta.
 """
 import base64
@@ -231,7 +231,8 @@ def _onus(travel) -> str:
 
 def _meio(travel) -> str:
     if travel.transport_means:
-        return travel.get_transport_means_display()
+        from .meios_sdp import rotulo_meio
+        return rotulo_meio(travel.transport_means) or travel.get_transport_means_display()
     if travel.trip_type == TravelRequest.TripType.AIR or travel.needs_flights:
         return 'Aéreo'
     if travel.trip_type in (
@@ -319,6 +320,8 @@ def _diarias(travel, favorecidos) -> list[dict]:
             'periodo_fim': _iso(fim),
             'periodo': _primeiro(f'{_br(inicio)} a {_br(fim)}' if inicio and fim else ''),
             'quantidade': formatar_quantidade(favorecido.daily_quantity),
+            'valor_base': formatar_valor(favorecido.daily_rate),
+            'fator': _fator(favorecido.daily_factor),
             'justificativa': justificativa,
         })
     if linhas or not travel.daily_quantity:
@@ -329,26 +332,67 @@ def _diarias(travel, favorecidos) -> list[dict]:
         'periodo_fim': _iso(travel.return_date),
         'periodo': f'{_br(travel.departure_date)} a {_br(travel.return_date)}',
         'quantidade': formatar_quantidade(travel.daily_quantity),
+        'valor_base': '',
+        'fator': '',
         'justificativa': justificativa,
     }]
 
 
-def _trechos(travel) -> list[dict]:
+def _fator(valor) -> str:
+    if valor is None or valor == '':
+        return ''
+    texto = formatar_quantidade(valor)
+    return texto or ''
+
+
+def _trechos(travel, favorecido=None) -> list[dict]:
+    from django.db.models import Q
     vistos = set()
     trechos = []
 
-    def acrescentar(origem, destino, data):
-        chave = (origem or '', destino or '', _iso(data))
+    def acrescentar(origem, destino, data, cia='', voo='', observacao='', valor=''):
+        chave = (origem or '', destino or '', _iso(data), cia or '', voo or '')
         if chave in vistos or not (origem or destino):
             return
         vistos.add(chave)
-        trechos.append({'origem': origem or '', 'destino': destino or '', 'data': _iso(data)})
+        trechos.append({
+            'origem': origem or '',
+            'destino': destino or '',
+            'data': _iso(data),
+            'cia': cia or '',
+            'voo': voo or '',
+            'observacao': observacao or '',
+            'valor': formatar_valor(valor) if valor not in (None, '') else '',
+        })
 
-    for trecho in travel.tickets.order_by('flight_date', 'created_at'):
-        acrescentar(trecho.origin, trecho.destination, trecho.flight_date)
-    for rt in travel.transport_requests.order_by('flight_date', 'created_at'):
-        acrescentar(rt.origin_airport, rt.destination_airport, rt.flight_date)
+    bilhetes = travel.tickets.all()
+    if favorecido is not None:
+        bilhetes = bilhetes.filter(Q(beneficiary=favorecido) | Q(beneficiary__isnull=True))
+    for trecho in bilhetes.order_by('flight_date', 'created_at'):
+        acrescentar(
+            trecho.origin, trecho.destination, trecho.flight_date,
+            getattr(trecho, 'airline', ''), getattr(trecho, 'flight_number', ''),
+            trecho.notes, trecho.estimated_value,
+        )
+    if favorecido is None:
+        for rt in travel.transport_requests.order_by('flight_date', 'created_at'):
+            acrescentar(rt.origin_airport, rt.destination_airport, rt.flight_date)
     return trechos
+
+
+def _valor_bt(travel, favorecidos) -> str:
+    from decimal import Decimal
+    total = Decimal('0')
+    achou = False
+    bilhetes = travel.tickets.all()
+    if len(favorecidos) == 1:
+        from django.db.models import Q
+        bilhetes = bilhetes.filter(Q(beneficiary=favorecidos[0]) | Q(beneficiary__isnull=True))
+    for trecho in bilhetes:
+        if trecho.estimated_value is not None:
+            total += trecho.estimated_value
+            achou = True
+    return formatar_valor(total) if achou else ''
 
 
 def _roteiro(travel) -> str:
@@ -370,7 +414,7 @@ def id_linha_viajante(favorecido) -> str:
 
 
 def montar_payload_nova_sv(travel: TravelRequest, favorecido=None) -> dict:
-    """JSON dos campos da tela Nova SV. Datas em AAAA-MM-DD; o favorito mostra DD/MM/AAAA."""
+    """JSON dos campos da tela Nova SV. Datas em AAAA-MM-DD; o botão Preencher SV mostra DD/MM/AAAA."""
     todos = list(travel.beneficiaries.order_by('created_at'))
     if favorecido is not None:
         favorecidos = [favorecido]
@@ -382,8 +426,22 @@ def montar_payload_nova_sv(travel: TravelRequest, favorecido=None) -> dict:
     cadastrado = travel.travel_objective.name if travel.travel_objective_id else ''
     objetivo, aviso = mapear_objetivo(travel.objective or '', cadastrado)
     unidade, plano, centro, fonte = _custo(travel)
-    observacoes = (travel.observations or '').strip()
+    partes = []
+    if (travel.observations or '').strip():
+        partes.append(travel.observations.strip())
+    retroativa = (getattr(travel, 'retroactive_justification', '') or '').strip()
+    if retroativa and retroativa not in partes:
+        partes.append(retroativa)
+    observacoes = '\n'.join(partes)
     avisos = []
+    if (
+        travel.departure_date
+        and travel.departure_date < timezone.localdate()
+        and not retroativa
+    ):
+        avisos.append(
+            'A data de ida é anterior a hoje e o SAGU não tem justificativa de viagem retroativa.'
+        )
     if aviso:
         avisos.append(aviso)
         observacoes = f'{observacoes}\n{aviso}'.strip() if observacoes else aviso
@@ -415,13 +473,15 @@ def montar_payload_nova_sv(travel: TravelRequest, favorecido=None) -> dict:
             'plano_acao': plano,
             'centro_custo': centro,
             'fonte_recurso': fonte,
-            'meio_transporte': _meio(travel),
+            'meio_transporte': _meio(travel) or 'Aéreo',
+            'valor_estimado_bt': _valor_bt(travel, favorecidos),
             'periodo_inicio': _iso(travel.departure_date),
             'periodo_fim': _iso(travel.return_date),
             'roteiro': _roteiro(travel),
             'descricao': (travel.objective or '').strip(),
             'observacoes': observacoes,
         },
+        'objetivos': [{'descricao': objetivo}] if objetivo else [],
         'diarias': _diarias(travel, favorecidos),
         'adiantamentos': [
             {
@@ -431,7 +491,7 @@ def montar_payload_nova_sv(travel: TravelRequest, favorecido=None) -> dict:
             }
             for item in travel.advances.order_by('created_at')
         ],
-        'trechos': _trechos(travel),
+        'trechos': _trechos(travel, favorecido if favorecido is not None else None),
         'avisos': avisos,
     }
 

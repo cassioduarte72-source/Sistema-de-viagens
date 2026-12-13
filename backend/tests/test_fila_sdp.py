@@ -149,6 +149,14 @@ class TestFilaEnviarSdp(TestCase):
         assert viagem.status == 'DRAFT'
         assert viagem.sdp_resultado == 'DEVOLVIDA'
 
+    def test_modo_do_solicitante_esvazia_a_fila(self):
+        self._enviada()
+        definir_modo(True, quem='SOLICITANTE')
+        self.client.force_authenticate(user=self.logistica.user)
+        fila = self.client.get('/api/v1/sdp/fila-envio/')
+        assert fila.data['linhas'] == []
+        assert fila.data['modo']['quem_envia_sdp'] == 'SOLICITANTE'
+
     def test_filtro_de_unidade(self):
         viagem, _um, _dois = self._enviada()
         viagem.requester.unit = 'OUTRA'

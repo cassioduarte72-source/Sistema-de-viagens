@@ -16,6 +16,7 @@ from core.models import SystemConfig
 from .serializers import (
     StatusChangeSerializer, ResourceLineSerializer, TravelRequestListSerializer,
 )
+from .meios_sdp import opcoes_meio
 from .models import TravelRequest, ResourceLine
 
 FINANCE_ROLES = ('FINANCE', 'TRAVEL_ANALYST', 'ADMIN')
@@ -379,7 +380,7 @@ class TravelRequestSaguActionsMixin:
 
     @action(detail=True, methods=['get'], url_path='sdp-nova-sv')
     def sdp_nova_sv(self, request, pk=None):
-        """Payload da tela Nova SV, pronto para o favorito colar no SDP legado."""
+        """Payload da tela Nova SV, pronto para o botão Preencher SV colar no SDP legado."""
         from .fila_sdp import PAPEL_LOGISTICA, aprovacao_no_sdp, solicitante_pode_copiar
         from .sdp_preenchimento import montar_payload_nova_sv, texto_area_transferencia, PREFIXO
         papel = request.user.profile.profile_role
@@ -409,6 +410,8 @@ class TravelRequestSaguActionsMixin:
         travel = self.get_object()
         try:
             registrar_numero_sv_sdp(travel, request.data.get('numero_sv_sdp', ''))
+            from .fila_sdp import apos_numero_na_viagem
+            apos_numero_na_viagem(travel, request.user.profile)
         except ValueError as exc:
             return Response({'numero_sv_sdp': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         return Response({
@@ -465,10 +468,7 @@ class WizardActionsMixin:
                 for v, l in TravelRequest.CostType.choices
                 if v != 'NO_EMBRAPA_COST'  # legado não aparece para novas viagens
             ],
-            'transport_means_choices': [
-                {'value': v, 'label': l}
-                for v, l in TravelRequest.TransportMeans.choices
-            ],
+            'transport_means_choices': opcoes_meio(),
             'resource_lines': ResourceLineSerializer(
                 ResourceLine.objects.filter(active=True), many=True,
             ).data,

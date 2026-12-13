@@ -1,53 +1,56 @@
 {
   "campos": {
-    "tipo_viagem": ["Tipo de viagem", "Tipo da viagem"],
-    "tipo_favorecido": ["Tipo de favorecido", "Tipo do favorecido"],
-    "onus": ["Ônus", "Onus", "Tipo de ônus"],
-    "unidade_gestora": ["Unidade gestora", "UG gestora"],
-    "matricula": ["Matrícula", "Matricula"],
-    "cpf": ["CPF"],
-    "passaporte": ["Passaporte"],
-    "nome_favorecido": ["Nome do favorecido", "Favorecido", "Nome"],
-    "objetivo": ["Objetivo da viagem", "Objetivo"],
-    "ordenador": ["Ordenador da despesa", "Ordenador"],
-    "unidade_executora": ["Unidade executora"],
-    "plano_acao": ["Plano de ação", "Plano de acao"],
-    "centro_custo": ["Centro de custo"],
-    "fonte_recurso": ["Fonte de recurso", "Fonte"],
-    "meio_transporte": ["Meio de transporte"],
-    "periodo_inicio": ["Data de início", "Início do período", "Período inicial"],
-    "periodo_fim": ["Data de término", "Fim do período", "Período final"],
+    "meio_transporte": ["Meio de Transporte", "Meio de transporte"],
+    "periodo_inicio": ["Período"],
+    "periodo_fim": ["Período"],
     "roteiro": ["Roteiro"],
-    "descricao": ["Descrição", "Descricao"],
-    "observacoes": ["Observações", "Observacoes"]
+    "descricao": ["Descrição"],
+    "observacoes": ["Observações"],
+    "unidade_executora": ["Unidade Executora", "Unidade executora"],
+    "plano_acao": { "rotulos": ["Plano de Ação", "Plano de ação"], "lupa": true },
+    "centro_custo": ["Centro de Custo", "Centro de custo"],
+    "fonte_recurso": ["Fonte do Recurso", "Fonte de recurso", "Fonte"],
+    "valor_estimado_bt": ["Valor estimado do BT (R$)", "Valor estimado do BT"]
   },
   "grupos": {
-    "diarias": {
-      "ancoras": ["Diárias solicitadas", "Diarias solicitadas"],
+    "objetivos": {
+      "ancoras": ["Objetivos da Viagem", "Objetivos da viagem"],
       "colunas": {
-        "localidade": ["Localidade"],
-        "periodo_inicio": ["Início", "Inicio"],
-        "periodo_fim": ["Fim"],
-        "quantidade": ["Quantidade", "Qtde. diárias", "Qtde"],
+        "descricao": ["Descrição"]
+      }
+    },
+    "diarias": {
+      "ancoras": ["Diárias"],
+      "colunas": {
+        "localidade": { "rotulos": ["Localidade"], "lupa": true },
+        "periodo_inicio": ["Período Início", "Início"],
+        "periodo_fim": ["Período Fim", "Fim"],
+        "quantidade": ["Qtd. Diárias", "Qtd. diárias", "Quantidade"],
+        "valor_base": ["Valor Base (R$)", "Valor base"],
+        "fator": ["Fator"],
         "justificativa": ["Justificativa"]
       }
     },
     "adiantamentos": {
-      "ancoras": ["Outros adiantamentos"],
+      "ancoras": ["Outros Adiantamentos", "Outros adiantamentos"],
       "colunas": {
         "natureza": ["Natureza"],
-        "justificativa": ["Justificativa"],
-        "valor": ["Valor"]
+        "valor": ["Valor (R$)", "Valor"],
+        "justificativa": ["Justificativa"]
       }
     },
     "trechos": {
-      "ancoras": ["Trechos aéreos", "Trechos aereos"],
+      "ancoras": ["Passagens Aéreas", "Passagens aereas"],
       "colunas": {
-        "origem": ["Origem"],
-        "destino": ["Destino"],
-        "data": ["Data"]
+        "origem": { "rotulos": ["Aeroportos Origem", "Origem"], "lupa": true },
+        "destino": { "rotulos": ["Aeroportos Destino", "Destino"], "lupa": true },
+        "data": ["Data de Embarque", "Data"],
+        "cia": ["CIA"],
+        "voo": ["Vôo", "Voo"],
+        "observacao": ["Observação"]
       }
     }
   },
-  "seletores": {}
+  "seletores": {},
+  "nao_preencher": ["nome_favorecido", "matricula", "cpf", "passaporte", "ordenador", "unidade_gestora"]
 }

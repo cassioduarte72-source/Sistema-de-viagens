@@ -1,7 +1,7 @@
 /**
  * TripDetail.jsx — Detalhe da viagem: blocos como no SAGU (informações gerais,
  * favorecidos com totais, histórico de status) e o botão "Copiar para o SDP",
- * que copia o pacote da tela Nova SV para o favorito preencher.
+ * que copia o pacote da tela Nova SV para o botão Preencher SV.
  */
 import { useEffect, useState } from 'react';
 import { api, firstError } from '../api';
@@ -119,7 +119,9 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
   const isSOF = user?.profile_role === 'FINANCE' || user?.profile_role === 'ADMIN';
   const isOwner = user?.id === trip?.requester?.id;
   const aprovacaoNoSdp = modo == null || modo.aprovacao_no_sdp;
-  const podeCopiar = isSLT || (modo?.solicitante_copia_sdp && isOwner);
+  const peloSolicitante = modo?.quem_envia_sdp === 'SOLICITANTE';
+  const podeCopiar = (peloSolicitante && isOwner) || (!peloSolicitante && isSLT);
+  const podeNumero = isSLT || (peloSolicitante && isOwner) || Boolean(trip?.numero_sv_sdp);
 
   if (error) return <div className="alert error">{error}</div>;
   if (!trip) return <div className="card empty">Carregando…</div>;
@@ -238,7 +240,7 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
       {(pacote || textoManual) && (
         <div className="alert warn" role="status">
           <strong>{copied ? 'Copiado.' : 'Pacote pronto.'}</strong>{' '}
-          Abra a tela Nova SV no SDP e clique no favorito “Preencher Nova SV do SDP”.
+          Abra a tela Nova SV no SDP e clique no botão Preencher SV.
           Confira os campos amarelos. O que faltar fica vermelho. Você mesmo clica em Encaminhar.
           Depois cole o número da SV (exemplo CNPMF-000004/2026) no campo abaixo.
           {pacote?.avisos?.length > 0 && <div style={{ marginTop: 8 }}>{pacote.avisos.join(' ')}</div>}
@@ -292,6 +294,9 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
             <dt>Roteiro</dt><dd>{trip.itinerary || '—'}</dd>
             <dt>Período</dt><dd className="mono">{fmt(trip.departure_date)} a {fmt(trip.return_date)}</dd>
             <dt>Descrição</dt><dd>{trip.objective || '—'}</dd>
+            {trip.retroactive_justification && (
+              <><dt>Justificativa da data retroativa</dt><dd>{trip.retroactive_justification}</dd></>
+            )}
             {trip.observations && (<><dt>Observações</dt><dd>{trip.observations}</dd></>)}
             <dt>Ônus</dt><dd>{trip.cost_type_display || '—'}</dd>
             {trip.research_activity_detail && (
@@ -324,7 +329,7 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
             <strong>Custo total {money(Number(trip.total_beneficiaries_value) + Number(trip.advances_total || 0))}</strong>
           </div>
 
-          <div className="field" style={{ maxWidth: 520, marginTop: 16 }}>
+          {podeNumero && <div className="field" style={{ maxWidth: 520, marginTop: 16 }}>
             <label htmlFor="numero-sv-sdp">Número da SV no SDP</label>
             <span className="hint">Depois de encaminhar no SDP, cole o número. Formato UNIDADE-NNNNNN/AAAA, exemplo CNPMF-000004/2026.</span>
             <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -337,7 +342,7 @@ export default function TripDetail({ tripId, user, onBack, onPreenchimento }) {
               <span className="hint">Registrado em {new Date(trip.numero_sv_sdp_em).toLocaleString('pt-BR')}.</span>
             )}
             {numeroMsg && <span className="hint">{numeroMsg}</span>}
-          </div>
+          </div>}
         </div>
 
         <div className="card block">

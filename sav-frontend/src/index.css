@@ -176,11 +176,11 @@ button { font-family: inherit; cursor: pointer; }
 .block h3 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--tinta-2); margin-bottom: 14px; }
 ol.passos { margin: 0 0 18px; padding-left: 22px; }
 ol.passos li { margin: 0 0 10px; line-height: 1.45; }
-a.favorito {
+a.preencher-sv {
   display: inline-block; background: var(--verde-folha); color: #fff; font-weight: 700;
   text-decoration: none; padding: 12px 18px; border-radius: 8px; cursor: grab;
 }
-a.favorito:hover { filter: brightness(1.08); }
+a.preencher-sv:hover { filter: brightness(1.08); }
 .kv { display: grid; grid-template-columns: 170px 1fr; gap: 6px 14px; font-size: 14px; }
 .kv dt { color: var(--tinta-2); } .kv dd { margin: 0; }
 

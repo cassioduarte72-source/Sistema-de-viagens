@@ -61,8 +61,29 @@ class SdpViewSet(viewsets.ViewSet):
             definir_modo(
                 bool(dados.get('aprovacao_no_sdp', True)),
                 bool(dados.get('solicitante_copia_sdp', False)),
+                dados.get('quem_envia_sdp'),
             )
         return Response(modo_publico())
+
+    @action(detail=False, methods=['get', 'put'], url_path='meios-transporte')
+    def meios_transporte(self, request):
+        from .meios_sdp import definir_rotulos, opcoes_meio, PADRAO
+        if request.method == 'PUT':
+            if request.user.profile.profile_role not in ('ADMIN', 'FINANCE'):
+                return Response(
+                    {'detail': 'Acesso restrito à configuração.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            try:
+                opcoes = definir_rotulos(request.data.get('rotulos') or {})
+            except ValueError as exc:
+                return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            opcoes = opcoes_meio()
+        return Response({
+            'meios': opcoes,
+            'padrao': [{'value': codigo, 'label': rotulo} for codigo, rotulo in PADRAO],
+        })
 
     @action(detail=False, methods=['get'], url_path='fila-envio')
     def fila_envio(self, request):

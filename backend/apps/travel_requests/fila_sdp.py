@@ -44,29 +44,45 @@ def aprovacao_no_sdp() -> bool:
     return _ligado(SystemConfig.get_value('APROVACAO_NO_SDP', 'true'), True)
 
 
+def quem_envia_sdp() -> str:
+    """LOGISTICA (padrão) ou SOLICITANTE. Algumas unidades levam a SV direto."""
+    valor = (SystemConfig.get_value('QUEM_ENVIA_SDP', '') or '').strip().upper()
+    if valor in ('LOGISTICA', 'SOLICITANTE'):
+        return valor
+    return 'SOLICITANTE' if _ligado(SystemConfig.get_value('SOLICITANTE_COPIA_SDP', 'false'), False) else 'LOGISTICA'
+
+
 def solicitante_pode_copiar() -> bool:
-    """O solicitante não copia para o SDP, salvo configuração."""
-    return _ligado(SystemConfig.get_value('SOLICITANTE_COPIA_SDP', 'false'), False)
+    """No modo do próprio solicitante, ele copia e cola o número na viagem dele."""
+    return quem_envia_sdp() == 'SOLICITANTE'
 
 
-def definir_modo(aprovacao: bool, solicitante_copia: bool):
+def definir_modo(aprovacao: bool, solicitante_copia: bool = False, quem: str | None = None):
+    if quem not in ('LOGISTICA', 'SOLICITANTE'):
+        quem = 'SOLICITANTE' if solicitante_copia else 'LOGISTICA'
     SystemConfig.objects.update_or_create(
         config_key='APROVACAO_NO_SDP',
         defaults={'config_value': 'true' if aprovacao else 'false', 'description': 'Aprovação no SDP'},
     )
     SystemConfig.objects.update_or_create(
+        config_key='QUEM_ENVIA_SDP',
+        defaults={'config_value': quem, 'description': 'Quem leva a viagem ao SDP'},
+    )
+    SystemConfig.objects.update_or_create(
         config_key='SOLICITANTE_COPIA_SDP',
         defaults={
-            'config_value': 'true' if solicitante_copia else 'false',
-            'description': 'Solicitante pode copiar para o SDP',
+            'config_value': 'true' if quem == 'SOLICITANTE' else 'false',
+            'description': 'Solicitante leva a viagem ao SDP',
         },
     )
 
 
 def modo_publico() -> dict:
+    quem = quem_envia_sdp()
     return {
         'aprovacao_no_sdp': aprovacao_no_sdp(),
-        'solicitante_copia_sdp': solicitante_pode_copiar(),
+        'quem_envia_sdp': quem,
+        'solicitante_copia_sdp': quem == 'SOLICITANTE',
     }
 
 
@@ -100,7 +116,7 @@ def consultar_fila(unidade='', inicio='', fim='', situacao='na_fila') -> list[di
     Uma linha por viajante, sem número de SV, de viagens já enviadas pelo solicitante.
     Com o modo desligado, a fila fica vazia: a aprovação é a do próprio SAGU.
     """
-    if not aprovacao_no_sdp():
+    if not aprovacao_no_sdp() or quem_envia_sdp() == 'SOLICITANTE':
         return []
     qs = (
         TravelRequest.objects
@@ -262,4 +278,33 @@ def registrar_resultado(travel: TravelRequest, resultado: str, profile, numero_a
     if travel.numero_rt_sdp:
         nota += f' RT {travel.numero_rt_sdp}'
     travel.change_status(RESULTADOS[codigo], changed_by=profile, observation=nota)
+    return travel
+
+
+def apos_numero_na_viagem(travel: TravelRequest, profile):
+    """No modo do próprio solicitante, o número colado na viagem encerra o envio."""
+    if not (travel.numero_sv_sdp or '').strip():
+        return travel
+    if travel.sv_enviado_por_id is None:
+        travel.sv_enviado_por = profile
+        travel.save(update_fields=['sv_enviado_por', 'updated_at'])
+    pessoas = list(travel.beneficiaries.all())
+    if len(pessoas) == 1 and not pessoas[0].numero_sv_sdp:
+        pessoas[0].numero_sv_sdp = travel.numero_sv_sdp
+        pessoas[0].numero_sv_sdp_em = timezone.now()
+        pessoas[0].sv_enviado_por = profile
+        pessoas[0].save(update_fields=[
+            'numero_sv_sdp', 'numero_sv_sdp_em', 'sv_enviado_por', 'updated_at',
+        ])
+    if (
+        aprovacao_no_sdp()
+        and quem_envia_sdp() == 'SOLICITANTE'
+        and travel.status == TravelRequest.StatusChoices.SUBMITTED
+        and _viagem_completa(travel)
+    ):
+        travel.change_status(
+            TravelRequest.StatusChoices.AWAITING_SDP,
+            changed_by=profile,
+            observation='Número da SV registrado pelo solicitante. Aguardando aprovação no SDP.',
+        )
     return travel

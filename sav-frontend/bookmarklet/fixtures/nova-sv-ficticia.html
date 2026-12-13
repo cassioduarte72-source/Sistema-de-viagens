@@ -2,123 +2,405 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>Nova SV — página fictícia</title>
+  <title>Solicitação de Viagem Nacional para Empregado</title>
   <style>
-    body { margin: 0; background: #d9e2ea; font: 13px Arial, sans-serif; color: #222; }
-    .faixa { background: #1a4f86; color: #fff; padding: 10px 16px; }
-    .faixa small { display: block; font-weight: normal; opacity: .85; margin-top: 4px; }
-    .aviso { background: #fff3cd; border-bottom: 1px solid #e0c36a; padding: 8px 16px; }
-    .miolo { padding: 16px; }
-    table.form { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 16px; }
-    table.form td, table.form th { border: 1px solid #9db0c2; padding: 6px 8px; vertical-align: middle; }
-    table.form td.rotulo { width: 220px; background: #eef3f8; text-align: right; font-weight: bold; }
-    h3 { margin: 18px 0 6px; color: #1a4f86; }
-    input, select, textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 4px; }
-    .acoes { margin-top: 12px; }
-    button { font: inherit; padding: 6px 14px; margin-right: 8px; }
-    iframe { width: 100%; height: 70px; border: 1px solid #9db0c2; background: #fff; }
+    body { margin: 0; background: #e8eef3; font: 13px Arial, sans-serif; color: #222; }
+    header { background: #1a4f86; color: #fff; padding: 12px 16px; }
+    header small { display: block; font-weight: normal; opacity: .9; }
+    main { padding: 16px; max-width: 980px; }
+    section { background: #fff; border: 1px solid #9db0c2; margin-bottom: 12px; padding: 10px 12px; }
+    h2 { margin: 0 0 8px; font-size: 14px; color: #1a4f86; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { border: 1px solid #c5d3df; padding: 5px 6px; vertical-align: middle; }
+    td.rotulo { width: 220px; background: #eef3f8; text-align: right; font-weight: bold; }
+    input, select, textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 3px; }
+    .linha { display: flex; gap: 6px; align-items: center; }
+    .linha input, .linha select { flex: 1; min-width: 0; width: auto; }
+    .linha > span { flex: none; padding: 0 6px; }
+    button.mais, button.lupa { width: auto; }
+    .somente-leitura { background: #f4f4f4; }
+    footer { display: flex; gap: 8px; }
+    .aviso { background: #fff3cd; padding: 8px 16px; }
+    .popup { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+    .popup[hidden] { display: none; }
+    .popup article { background: #fff; width: 640px; max-width: calc(100% - 24px); padding: 12px; }
+    .sagu-spinner { background: #fff; border: 1px solid #9db0c2; padding: 10px; margin-bottom: 8px; }
   </style>
 </head>
 <body>
-  <div class="faixa">
-    <strong>Nova SV</strong>
-    <small>Página fictícia de exemplo. Não é o SDP da Sede. Nomes e documentos abaixo são inventados.</small>
-  </div>
-  <div class="aviso">Use só para treinar o favorito do SAGU. Os botões Encaminhar e Salvar não enviam nada.</div>
-  <div class="miolo">
-    <form id="form-sv" action="/encaminhar" method="post" onsubmit="window.__envio=(window.__envio||0)+1; return false;">
-      <table class="form" id="dados-gerais">
-        <tr><td class="rotulo">Tipo de viagem</td><td>
-          <select id="tipo-viagem">
-            <option value="">Selecione</option>
-            <option value="N">Nacional</option>
-            <option value="I">Internacional</option>
-          </select>
-        </td></tr>
-        <tr><td class="rotulo">Tipo de favorecido</td><td>
-          <select id="tipo-favorecido">
-            <option value="">Selecione</option>
-            <option>Empregado</option>
-            <option>Colaborador Brasileiro</option>
-            <option>Colaborador Estrangeiro</option>
-          </select>
-        </td></tr>
-        <tr><td class="rotulo">Ônus</td><td>
-          <select id="onus">
-            <option value="">Selecione</option>
-            <option>Ônus da Embrapa</option>
-            <option>Sem Ônus</option>
-          </select>
-        </td></tr>
-        <tr><td class="rotulo"><label for="ug">Unidade gestora</label></td><td><input id="ug"></td></tr>
-        <tr><td class="rotulo">Matrícula</td><td><input id="matricula"></td></tr>
-        <tr><td class="rotulo">CPF</td><td><input id="cpf"></td></tr>
-        <tr><td class="rotulo">Nome do favorecido</td><td><input id="nome"></td></tr>
-        <tr><td class="rotulo">Objetivo da viagem</td><td>
-          <select id="objetivo">
-            <option value="">Selecione</option>
-            <option value="campanha">Campanha</option>
-            <option value="conf">Conferência</option>
-            <option value="cong">Congresso</option>
-            <option value="curso">Curso/treinamento/palestra</option>
-            <option value="dia">Dia-de-campo</option>
-          </select>
-        </td></tr>
-        <tr><td class="rotulo">Ordenador da despesa</td><td><input id="ordenador"></td></tr>
-        <tr><td class="rotulo">Unidade executora</td><td><input id="ue"></td></tr>
-        <tr><td class="rotulo">Plano de ação</td><td><input id="pa"></td></tr>
-        <tr><td class="rotulo">Centro de custo</td><td>sem campo nesta página fictícia</td></tr>
-        <tr><td class="rotulo">Meio de transporte</td><td>
-          <select id="meio">
-            <option value="">Selecione</option>
-            <option>Aéreo</option>
-            <option>Rodoviário</option>
-            <option>Aéreo/Rodoviário</option>
-          </select>
-        </td></tr>
-        <tr><td class="rotulo">Data de início</td><td><input id="inicio"></td></tr>
-        <tr><td class="rotulo">Data de término</td><td><input id="fim" type="date"></td></tr>
-        <tr><td class="rotulo">Roteiro</td><td><input id="roteiro"></td></tr>
-        <tr><td></td><td><textarea id="descricao" placeholder="Descrição" rows="2"></textarea></td></tr>
-        <tr><td></td><td><textarea id="obs" title="Observações" rows="2"></textarea></td></tr>
-      </table>
-
-      <h3>Diárias solicitadas</h3>
-      <table class="form" id="tabela-diarias">
-        <tr><th>Localidade</th><th>Início</th><th>Fim</th><th>Quantidade</th><th>Justificativa</th></tr>
+  <header>
+    <strong>Solicitação de Viagem Nacional para Empregado</strong>
+    <small>Página fictícia no formato do SDP 4.21.0. Não é o sistema da Sede. Dados inventados.</small>
+  </header>
+  <p class="aviso">Menu fictício: Solicitação de Viagem &gt; Nacional &gt; Empregado. Aba “Nova Solicitação”. Os botões Encaminhar e Salvar não enviam nada.</p>
+  <main>
+    <section id="passo-pesquisa">
+      <h2>Nova Solicitação</h2>
+      <p>Primeiro localize o empregado. A lupa abre a pesquisa. Depois clique em Continuar.</p>
+      <table>
         <tr>
-          <td><input id="d-loc"></td><td><input id="d-ini"></td><td><input id="d-fim"></td>
-          <td><input id="d-qtd"></td><td><input id="d-jus"></td>
+          <td class="rotulo">Nome</td>
+          <td class="linha">
+            <input id="nome-pesquisa" placeholder="Nome">
+            <button type="button" class="lupa" id="lupa-empregado" title="Pesquisar empregado">lupa</button>
+          </td>
         </tr>
         <tr>
-          <td><input></td><td><input></td><td><input></td><td><input></td><td><input></td>
+          <td class="rotulo">Matrícula</td>
+          <td><input id="matricula-pesquisa"></td>
         </tr>
       </table>
+      <p><button type="button" id="continuar" disabled>Continuar</button></p>
+    </section>
 
-      <h3>Outros adiantamentos</h3>
-      <table class="form" id="tabela-adiantamentos">
-        <tr><th>Natureza</th><th>Justificativa</th><th>Valor</th></tr>
-        <tr>
-          <td><input id="a-nat"></td><td><input id="a-jus"></td><td><input id="a-val"></td>
-        </tr>
-      </table>
+    <div id="popup-empregado" class="popup" hidden>
+      <article>
+        <h2>Pesquisar Empregado</h2>
+        <p class="linha"><label for="busca-nome">Nome</label><input id="busca-nome"><button type="button" id="pesquisar-empregado">Pesquisar</button></p>
+        <table id="resultado-empregado">
+          <tr><th></th><th>Nome</th><th>Matrícula</th><th>Unidade</th><th>e-mail</th></tr>
+          <tr>
+            <td><input type="radio" name="empregado" value="900001"></td>
+            <td>André Lima Exemplo</td>
+            <td>900001</td>
+            <td>CNPMF</td>
+            <td>andre.lima.exemplo@exemplo.invalid</td>
+          </tr>
+        </table>
+        <p><button type="button" id="fechar-pesquisa">Fechar</button></p>
+      </article>
+    </div>
 
-      <h3>Trechos aéreos</h3>
-      <table class="form" id="tabela-trechos">
-        <tr><th>Origem</th><th>Destino</th><th>Data</th></tr>
-        <tr><td><input id="t1-o"></td><td><input id="t1-d"></td><td><input id="t1-data"></td></tr>
-        <tr><td><input id="t2-o"></td><td><input id="t2-d"></td><td><input id="t2-data"></td></tr>
-      </table>
+    <form id="form-sv" hidden action="/encaminhar" method="post" onsubmit="window.__envio=(window.__envio||0)+1; return false;">
+      <section id="favorecido">
+        <h2>Favorecido</h2>
+        <table>
+          <tr><td class="rotulo">Nome</td><td class="somente-leitura" id="nome-favorecido">—</td></tr>
+          <tr><td class="rotulo">Matrícula</td><td class="somente-leitura" id="matricula-favorecido">—</td></tr>
+          <tr><td class="rotulo">CPF</td><td class="somente-leitura">900.000.001-75</td></tr>
+          <tr><td class="rotulo">Endereço</td><td class="somente-leitura">Rua das Palmeiras, 100 — Cruz das Almas/BA</td></tr>
+          <tr><td class="rotulo">Dados Bancários</td><td class="somente-leitura">Banco do Brasil — Ag. 0000-0 C/C 00000-0</td></tr>
+        </table>
+      </section>
 
-      <h3>Documento no quadro</h3>
-      <iframe id="quadro-passaporte" title="Passaporte"
-        srcdoc="<!DOCTYPE html><html><body><table><tr><td>Passaporte</td><td><input id=&quot;passaporte&quot;></td></tr></table></body></html>"></iframe>
+      <section id="ordenador">
+        <h2>Ordenador da Despesa</h2>
+        <table>
+          <tr><td class="rotulo">Unidade</td><td class="somente-leitura">CNPMF</td></tr>
+          <tr><td class="rotulo">Chefe</td><td class="somente-leitura">Helena Costa Exemplo</td></tr>
+        </table>
+      </section>
 
-      <div class="acoes">
-        <button type="submit" id="salvar" onclick="window.__envio=(window.__envio||0)+1">Salvar</button>
+      <section id="dados-viagem">
+        <h2>Dados da Viagem</h2>
+        <table>
+          <tr>
+            <td class="rotulo">Meio de Transporte</td>
+            <td>
+              <select id="meio">
+                <option>Aéreo</option>
+                <option>Aéreo/Rodoviário</option>
+                <option>Fluvial</option>
+                <option>Misto</option>
+                <option>Próprio</option>
+                <option>Rodoviário</option>
+                <option>Veículo da Empresa</option>
+                <option>Veículo Locado</option>
+              </select>
+            </td>
+          </tr>
+        </table>
+        <p id="spinner-meio" class="sagu-spinner" hidden>Carregando o formulário…</p>
+        <div id="resto-formulario">
+        <table>
+          <tr>
+            <td class="rotulo">Período*</td>
+            <td>
+              <span class="linha">
+                <select id="periodo-inicio">
+                  <option value="">Selecione</option>
+                  <option>13/04/2026</option>
+                  <option>14/04/2026</option>
+                  <option>15/04/2026</option>
+                  <option>16/04/2026</option>
+                  <option>17/04/2026</option>
+                  <option>20/04/2026</option>
+                  <option>21/04/2026</option>
+                </select>
+                <span>a</span>
+                <input id="periodo-fim">
+              </span>
+            </td>
+          </tr>
+          <tr><td class="rotulo">Roteiro*</td><td><textarea id="roteiro" rows="2"></textarea></td></tr>
+          <tr><td class="rotulo">Descrição*</td><td><textarea id="descricao" rows="2"></textarea></td></tr>
+          <tr><td class="rotulo">Observações</td><td><textarea id="observacoes" rows="2"></textarea></td></tr>
+        </table>
+        <p><a href="#reserva">Deseja solicitar reserva de hospedagem ou veículos?</a></p>
+        </div>
+      </section>
+
+      <section id="objetivos">
+        <h2>Objetivos da Viagem</h2>
+        <table id="tabela-objetivos">
+          <tr><th>#</th><th>Descrição</th></tr>
+          <tr class="modelo">
+            <td><input type="checkbox"></td>
+            <td>
+              <select class="descricao-objetivo">
+                <option value="">Selecione</option>
+                <option>Campanha</option>
+                <option>Colheita</option>
+                <option value="conf">Conferência</option>
+                <option>Congresso</option>
+                <option>Curso/treinamento/palestra</option>
+                <option>Dia-de-campo</option>
+              </select>
+            </td>
+          </tr>
+        </table>
+        <button type="button" class="mais" data-tabela="tabela-objetivos">+</button>
+      </section>
+
+      <section id="custo">
+        <h2>Dados de Custo</h2>
+        <table>
+          <tr>
+            <td class="rotulo">Unidade Executora</td>
+            <td>
+              <select id="unidade-executora">
+                <option value="">Selecione</option>
+                <option>CNPMF</option>
+                <option>UEXE</option>
+              </select>
+            </td>
+          </tr>
+          <tr>
+            <td class="rotulo">Plano de Ação</td>
+            <td class="linha"><input id="plano-acao"><button type="button" class="lupa" title="Buscar plano de ação">lupa</button></td>
+          </tr>
+          <tr>
+            <td class="rotulo">Centro de Custo</td>
+            <td>
+              <select id="centro-custo">
+                <option value="">Selecione</option>
+                <option>CC-01</option>
+                <option>CC-77</option>
+              </select>
+            </td>
+          </tr>
+          <tr>
+            <td class="rotulo">Fonte do Recurso*</td>
+            <td>
+              <select id="fonte">
+                <option value="">Selecione</option>
+                <option>0100</option>
+                <option>1000000000</option>
+              </select>
+            </td>
+          </tr>
+        </table>
+      </section>
+
+      <section id="diarias">
+        <h2>Diárias</h2>
+        <table id="tabela-diarias">
+          <tr>
+            <th>Localidade</th><th>Período Início</th><th>Período Fim</th>
+            <th>Qtd. Diárias</th><th>Valor Base (R$)</th><th>Fator</th><th>Total (R$)</th><th>Justificativa</th>
+          </tr>
+          <tr class="modelo">
+            <td class="linha"><input class="localidade"><button type="button" class="lupa" title="Buscar localidade">lupa</button></td>
+            <td><input class="inicio"></td>
+            <td><input class="fim"></td>
+            <td><input class="qtd"></td>
+            <td><input class="base"></td>
+            <td><input class="fator"></td>
+            <td class="somente-leitura total">0,00</td>
+            <td><textarea class="justificativa" rows="2"></textarea></td>
+          </tr>
+        </table>
+        <button type="button" class="mais" data-tabela="tabela-diarias">+</button>
+      </section>
+
+      <section id="adiantamentos">
+        <h2>Outros Adiantamentos</h2>
+        <table id="tabela-adiantamentos">
+          <tr><th>Natureza</th><th>Valor (R$)</th><th>Justificativa</th></tr>
+          <tr class="modelo">
+            <td>
+              <select class="natureza">
+                <option value="">Selecione</option>
+                <option>Despesas comprovadas</option>
+                <option>Hospedagem</option>
+                <option>Deslocamento urbano</option>
+                <option>Serviços</option>
+              </select>
+            </td>
+            <td><input class="valor"></td>
+            <td><textarea class="justificativa" rows="2"></textarea></td>
+          </tr>
+        </table>
+        <button type="button" class="mais" data-tabela="tabela-adiantamentos">+</button>
+      </section>
+
+      <section>
+        <h2>Valor Total da AV</h2>
+        <p id="total-av">0,00</p>
+      </section>
+
+      <section id="passagens">
+        <h2>Passagens Aéreas</h2>
+        <table id="tabela-passagens">
+          <tr>
+            <th>Aeroportos Origem</th><th>Aeroportos Destino</th><th>Data de Embarque</th>
+            <th>CIA</th><th>Vôo</th><th>Observação</th>
+          </tr>
+          <tr class="modelo">
+            <td class="linha"><input class="origem"><button type="button" class="lupa" title="Buscar aeroporto de origem">lupa</button></td>
+            <td class="linha"><input class="destino"><button type="button" class="lupa" title="Buscar aeroporto de destino">lupa</button></td>
+            <td><input class="data"></td>
+            <td>
+              <select class="cia">
+                <option value="">Selecione</option>
+                <option>G3</option>
+                <option>AD</option>
+                <option>LA</option>
+              </select>
+            </td>
+            <td><input class="voo"></td>
+            <td><input class="observacao"></td>
+          </tr>
+        </table>
+        <button type="button" class="mais" data-tabela="tabela-passagens">+</button>
+      </section>
+
+      <section id="reserva">
+        <h2>Reserva de Passagens Aéreas</h2>
+        <table>
+          <tr><td class="rotulo">Valor estimado do BT (R$)</td><td><input id="valor-bt"></td></tr>
+        </table>
+      </section>
+
+      <footer>
+        <button type="button" id="voltar">Voltar</button>
         <button type="submit" id="encaminhar" onclick="window.__envio=(window.__envio||0)+1">Encaminhar</button>
-      </div>
+        <button type="submit" id="salvar" onclick="window.__envio=(window.__envio||0)+1">Salvar</button>
+      </footer>
     </form>
-  </div>
+  </main>
+  <script>
+    document.querySelectorAll('button.mais').forEach((botao) => {
+      botao.addEventListener('click', () => {
+        const tabela = document.getElementById(botao.dataset.tabela);
+        const modelo = tabela.querySelector('tr.modelo');
+        const copia = modelo.cloneNode(true);
+        copia.querySelectorAll('input, textarea').forEach((campo) => {
+          if (campo.type === 'checkbox') campo.checked = false;
+          else campo.value = '';
+        });
+        copia.querySelectorAll('select').forEach((campo) => { campo.selectedIndex = 0; });
+        tabela.appendChild(copia);
+        recalcular();
+      });
+    });
+
+    function numero(texto) {
+      const n = Number(String(texto || '').replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function moeda(valor) {
+      return valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function recalcular() {
+      let diarias = 0;
+      document.querySelectorAll('#tabela-diarias tr').forEach((linha) => {
+        const total = linha.querySelector('.total');
+        if (!total) return;
+        const valor = numero(linha.querySelector('.qtd') && linha.querySelector('.qtd').value)
+          * numero(linha.querySelector('.base') && linha.querySelector('.base').value)
+          * numero(linha.querySelector('.fator') && linha.querySelector('.fator').value);
+        total.textContent = moeda(valor);
+        diarias += valor;
+      });
+      let adiantamentos = 0;
+      document.querySelectorAll('#tabela-adiantamentos .valor').forEach((campo) => {
+        adiantamentos += numero(campo.value);
+      });
+      document.getElementById('total-av').textContent = moeda(diarias + adiantamentos);
+    }
+
+    const formulario = document.getElementById('form-sv');
+    formulario.addEventListener('input', recalcular);
+    formulario.addEventListener('change', recalcular);
+
+    const popup = document.getElementById('popup-empregado');
+    const continuar = document.getElementById('continuar');
+    let escolhido = null;
+    document.getElementById('lupa-empregado').addEventListener('click', () => {
+      popup.hidden = false;
+    });
+    document.getElementById('pesquisar-empregado').addEventListener('click', () => {
+      const termo = (document.getElementById('busca-nome').value || '').toLowerCase();
+      document.querySelectorAll('#resultado-empregado tr').forEach((linha, indice) => {
+        if (indice === 0) return;
+        const nome = (linha.children[1] && linha.children[1].textContent || '').toLowerCase();
+        linha.hidden = Boolean(termo) && !nome.includes(termo);
+      });
+    });
+    document.querySelector('#resultado-empregado input[type=radio]').addEventListener('change', (evento) => {
+      const linha = evento.target.closest('tr');
+      escolhido = {
+        nome: linha.children[1].textContent,
+        matricula: linha.children[2].textContent,
+      };
+      continuar.disabled = false;
+    });
+    document.getElementById('fechar-pesquisa').addEventListener('click', () => {
+      popup.hidden = true;
+    });
+    continuar.addEventListener('click', () => {
+      if (!escolhido) return;
+      document.getElementById('nome-pesquisa').value = escolhido.nome;
+      document.getElementById('matricula-pesquisa').value = escolhido.matricula;
+      document.getElementById('nome-favorecido').textContent = escolhido.nome;
+      document.getElementById('matricula-favorecido').textContent = escolhido.matricula;
+      document.getElementById('passo-pesquisa').hidden = true;
+      popup.hidden = true;
+      formulario.hidden = false;
+    });
+
+    const meio = document.getElementById('meio');
+    const resto = document.getElementById('resto-formulario');
+    const spinner = document.getElementById('spinner-meio');
+    meio.addEventListener('change', () => {
+      const valor = meio.value;
+      resto.hidden = true;
+      spinner.hidden = false;
+      formulario.setAttribute('aria-busy', 'true');
+      resto.querySelectorAll('input, textarea').forEach((campo) => { campo.value = ''; });
+      resto.querySelectorAll('select').forEach((campo) => { campo.selectedIndex = 0; });
+      window.setTimeout(() => {
+        meio.value = valor;
+        resto.hidden = false;
+        spinner.hidden = true;
+        formulario.removeAttribute('aria-busy');
+      }, 180);
+    });
+
+    document.getElementById('periodo-inicio').addEventListener('change', () => {
+      const texto = document.getElementById('periodo-inicio').value;
+      const partes = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto);
+      if (!partes) return;
+      const dia = new Date(Number(partes[3]), Number(partes[2]) - 1, Number(partes[1]));
+      const hoje = new Date();
+      hoje.setHours(0, 0, 0, 0);
+      if (dia < hoje) {
+        window.alert('Atenção, a data de Ida informada é retroativa a data de hoje. Justifique em observações!');
+      }
+    });
+  </script>
 </body>
 </html>

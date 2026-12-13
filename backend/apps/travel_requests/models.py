@@ -147,10 +147,15 @@ class TravelRequest(BaseModel):
         AIR = 'AIR', 'Aéreo'
         AIR_ROAD = 'AIR_ROAD', 'Aéreo/Rodoviário'
         RIVER = 'RIVER', 'Fluvial'
-        RIVER_ROAD = 'RIVER_ROAD', 'Fluvial/Rodoviário'
+        MIXED = 'MIXED', 'Misto'
+        OWN = 'OWN', 'Próprio'
         ROAD = 'ROAD', 'Rodoviário'
+        COMPANY = 'COMPANY', 'Veículo da Empresa'
+        RENTED = 'RENTED', 'Veículo Locado'
+        RIVER_ROAD = 'RIVER_ROAD', 'Fluvial/Rodoviário'
 
-    # Meio de transporte (campo "Meio de Transporte" do SDP)
+    # Meio de transporte (campo "Meio de Transporte" do SDP).
+    # O rótulo mostrado no SDP é configurável; estes são os valores internos.
     transport_means = models.CharField(
         max_length=20, choices=TransportMeans.choices, blank=True,
         verbose_name='Meio de Transporte',
@@ -164,6 +169,10 @@ class TravelRequest(BaseModel):
         help_text='Ex.: Cruz das Almas - Salvador - Brasília',
     )
     observations = models.TextField(blank=True, verbose_name='Observações')
+    retroactive_justification = models.TextField(
+        blank=True, verbose_name='Justificativa de viagem retroativa',
+        help_text='Quando a ida é anterior a hoje, este texto vai para Observações no SDP.',
+    )
     destination = models.ForeignKey(
         Destination,
         null=True,
@@ -877,6 +886,8 @@ class FlightTicket(BaseModel):
     origin = models.CharField(max_length=120, verbose_name='Origem')
     destination = models.CharField(max_length=120, verbose_name='Destino')
     flight_date = models.DateField(null=True, blank=True, verbose_name='Data do Voo')
+    airline = models.CharField(max_length=40, blank=True, verbose_name='CIA')
+    flight_number = models.CharField(max_length=20, blank=True, verbose_name='Voo')
     estimated_value = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True,
         verbose_name='Valor Estimado (R$)',

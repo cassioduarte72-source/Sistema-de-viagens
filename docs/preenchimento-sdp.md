@@ -13,9 +13,9 @@ A aprovação da viagem, enquanto o SDP estiver em uso, acontece no SDP — não
    A fila tem **uma linha por viajante**, porque no SDP cada favorecido tem a
    sua SV. Dá para filtrar por unidade, período e situação.
 3. Em cada linha, **Copiar para o SDP** grava um texto `SAGU-SDP:v1:` com o
-   JSON daquele viajante (e o id da linha). O favorito preenche a Nova SV.
-   A pessoa da logística confere e ela mesma clica em Encaminhar.
-4. Se o favorito for clicado numa página do SDP que já mostre um número
+   JSON daquele viajante (e o id da linha). O botão Preencher SV preenche a
+   Nova SV. A pessoa da logística confere e ela mesma clica em Encaminhar.
+4. Se o botão Preencher SV for clicado numa página do SDP que já mostre um número
    `UNIDADE-NNNNNN/AAAA`, ele copia `SAGU-SV:<id da linha>:CNPMF-000004/2026`
    e avisa “número copiado, cole no SAGU”. Se houver mais de um número, pede
    para escolher. Continua sem clicar em Encaminhar ou Salvar.
@@ -28,14 +28,18 @@ A aprovação da viagem, enquanto o SDP estiver em uso, acontece no SDP — não
    opcionais. Se for aprovada, o SAGU segue com frota, pagamentos, prestação
    de contas e ordens bancárias.
 
-O solicitante não vê **Copiar para o SDP**, a menos que em Configuração se
-marque “Solicitante também pode copiar para o SDP”.
+Em Configuração, **Quem leva a viagem ao SDP** escolhe:
+
+- **Logística (fila Enviar ao SDP)** — o padrão. O solicitante não vê o botão.
+- **Próprio solicitante** — o botão Copiar para o SDP, o botão Preencher SV e a
+  colagem do número ficam na viagem dele. A fila da logística fica vazia. A
+  aprovação continua no SDP.
 
 O modo **Aprovação no SDP** fica em Configuração e vem ligado. Desligado, a
 fila não recebe viagens e vale a aprovação própria do SAGU (para uma unidade
 que no futuro não use o SDP).
 
-## O que o favorito preenche
+## O que o botão Preencher SV preenche
 
 O JSON traz tipo de viagem (Nacional ou Internacional), tipo de favorecido
 (Empregado, Colaborador Brasileiro ou Colaborador Estrangeiro), ônus, unidade
@@ -43,12 +47,39 @@ gestora, matrícula, CPF, passaporte, objetivo, ordenador, unidade executora,
 plano de ação, centro de custo, fonte de recurso, meio de transporte, período,
 roteiro, descrição, observações, diárias, outros adiantamentos e trechos aéreos.
 
-O favorito procura cada campo pelo texto do rótulo (`label`, célula anterior,
-placeholder ou `title`) e pelo cabeçalho da coluna. Procura nos frames do
-mesmo domínio. Em lista, escolhe a opção pelo texto sem acento e sem diferença
-de maiúsculas, e dispara `input` e `change`. Campo preenchido fica amarelo;
-o que não achar fica vermelho. O quadro diz
-“X campos preenchidos, Y não encontrados — confira e clique em Encaminhar você mesmo”.
+A página fictícia (`bookmarklet/fixtures/nova-sv-ficticia.html`) imita a tela
+real do SDP 4.21.0, “Solicitação de Viagem Nacional para Empregado”: favorecido
+e ordenador só para leitura, dados da viagem, objetivos, custo, diárias,
+adiantamentos, passagens e o valor estimado do BT. O botão Preencher SV não preenche
+favorecido nem ordenador; só confere se o nome ou a matrícula batem com o
+viajante. Se não bater, avisa.
+
+O botão reconhece a tela pelo título “Solicitação de Viagem Nacional para Empregado”
+e pelos rótulos. Não usa o endereço da página. No primeiro passo (rótulo Nome,
+Empregado ou Matrícula, ainda sem Meio de Transporte), ele mostra o viajante,
+com botões para copiar o nome e a matrícula, e pede para usar a lupa e Continuar.
+Não abre o popup de pesquisa (o botão de fechar pode ser “Fechar” ou “OK”).
+
+No formulário completo, ele escolhe o meio de transporte primeiro e espera o
+recarregamento (até uns oito segundos, observando o campo de data). Os oito
+rótulos iniciais — Aéreo, Aéreo/Rodoviário, Fluvial, Misto, Próprio, Rodoviário,
+Veículo da Empresa e Veículo Locado — ficam em Configuração e podem ser trocados.
+A comparação ignora acento e maiúsculas. Se a opção não existir, só avisa.
+
+A data de ida e a de volta são preenchidas conforme o controle da hora: lista,
+campo de texto ou seletor de data. Se for lista e a data do SAGU não estiver
+nela, avisa e deixa para escolha manual. Uma ida anterior a hoje pode fazer o
+SDP abrir um alerta nativo; a pessoa clica em OK e o botão segue. A justificativa
+gravada no SAGU vai para Observações.
+
+Ele procura o rótulo da linha ou o cabeçalho da coluna, sem depender de id.
+Em lista, escolhe a opção pelo texto. Se não houver opção igual, só avisa.
+Quando faltam linhas de diária, adiantamento, objetivo ou passagem, aperta o
+botão “+” daquela seção. Não aperta Encaminhar, Salvar nem Voltar. Localidade,
+plano de ação e aeroportos são digitados, com o aviso de que a lupa pode pedir
+confirmação manual. O quadro final lista o que foi preenchido, o que precisa
+de ação manual e o que o SAGU não tinha, e pede para a pessoa clicar em
+Encaminhar.
 
 O objetivo do SDP sai de uma lista. Os nomes que o mapeamento de 11/12/2026
 citou (Campanha, Colheita, Conferência, Congresso, Consultoria/assessoria,
@@ -67,8 +98,8 @@ vai vazio, a observação explica, e a pessoa escolhe na lista do SDP.
 | Montagem do JSON e do número | `backend/apps/travel_requests/sdp_preenchimento.py` |
 | Mapa padrão de rótulos | `backend/apps/travel_requests/mapa_rotulos_sdp.json` |
 | Mapa gravado pela tela | tabela `sdp_rotulo_mapas` |
-| Fonte do favorito | `sav-frontend/bookmarklet/preencher-sdp.js` |
-| Favorito minificado (no build do Vite) | `sav-frontend/public/preencher-sdp.min.js` |
+| Fonte do botão Preencher SV | `sav-frontend/bookmarklet/preencher-sdp.js` |
+| Botão Preencher SV minificado (no build do Vite) | `sav-frontend/public/preencher-sdp.min.js` |
 | Página fictícia para treino | `sav-frontend/bookmarklet/fixtures/nova-sv-ficticia.html` |
 
 `GET /api/v1/sdp/fila-envio/` lista a fila (logística).
@@ -91,13 +122,13 @@ volta ao arquivo padrão.
 3. Se o campo não tiver rótulo legível, use `seletores`, com um seletor CSS
    estável, por exemplo `"matricula": "input[name=matricula]"`. Dá para fazer
    o mesmo dentro do campo, no objeto `{ "rotulos": ["Matrícula"], "seletor": "#idReal" }`.
-4. Salve. Abra **Preenchimento no SDP** e arraste o favorito de novo para a
-   barra. O mapa vai dentro do favorito; mudar a configuração sem arrastar
-   de novo não atualiza o favorito antigo.
-5. Liste vazia desliga aquele campo (o favorito não procura e não conta como
-   falta).
+4. Salve. Abra **Preenchimento no SDP** e arraste o botão Preencher SV de novo
+   para a barra de favoritos do navegador. O mapa vai dentro do botão; mudar
+   a configuração sem arrastar de novo não atualiza o botão antigo.
+5. Liste vazia desliga aquele campo (o botão Preencher SV não procura e não
+   conta como falta).
 6. Treine na página fictícia (`/nova-sv-ficticia.html`) ou na tela real, só
-   conferindo. O favorito continua sem clicar em Encaminhar.
+   conferindo. O botão Preencher SV continua sem clicar em Encaminhar.
 
 O build do portal (`npm run build` ou `npm run dev`) gera o JavaScript
 minificado a partir de `bookmarklet/preencher-sdp.js`. O teste desse arquivo
