@@ -48,7 +48,7 @@ DEMO_ATIVIDADES = [
     ('10.25.13.003.00.01.002', 'Manejo integrado de pragas em fruteiras tropicais no Recôncavo Baiano', 'André Lima Exemplo', 12000.00),
     ('10.25.12.002.00.02.008', 'A8 - Seleção e elaboração de perguntas e respostas para validação e avaliação dos modelos no tema "Cultura da Mandioca"', 'Ana Paula Menezes', 5300.00),
     ('10.25.14.004.00.05.011', 'Avaliação de genótipos de mandioca tolerantes ao déficit hídrico', 'Bruno Carvalho Lima', 9900.00),
-    ('13.50.14.026.00.01.002', 'Atividades de Rotina/Gestão', 'Pedro Canna Brazil Ramos', 845372.84),
+    ('13.50.14.026.00.01.002', 'Atividades de Rotina/Gestão', 'Paula Nunes Exemplo', 845372.84),
 ]
 
 DEMO_USERS = [

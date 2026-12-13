@@ -87,9 +87,9 @@ def sei_gerar(request):
 
 
 EMPREGADOS_SIRH = [
-    {'nome': 'Cassio Duarte Oliveira', 'matricula': 'CNPMF-001', 'cpf': '39053344705', 'cargo': 'Supervisor do SOF'},
-    {'nome': 'Ana Paula Nascimento', 'matricula': 'CNPMF-014', 'cpf': '39053344705', 'cargo': 'Analista'},
-    {'nome': 'Francisco Laranjeira', 'matricula': 'CNPMF-022', 'cpf': '', 'cargo': 'Chefe de setor'},
+    {'nome': 'André Lima Exemplo', 'matricula': 'CNPMF-001', 'cpf': '90000000175', 'cargo': 'Supervisor do SOF'},
+    {'nome': 'Ana Paula Nascimento', 'matricula': 'CNPMF-014', 'cpf': '90000000337', 'cargo': 'Analista'},
+    {'nome': 'Helena Costa Exemplo', 'matricula': 'CNPMF-022', 'cpf': '', 'cargo': 'Chefe de setor'},
     {'nome': 'Maria das Graças Souza', 'matricula': 'CNPMF-031', 'cpf': '', 'cargo': 'Pesquisadora'},
 ]
 

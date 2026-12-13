@@ -31,7 +31,10 @@ class TravelRequestPermission(permissions.BasePermission):
         if role in ELEVATED_ROLES:
             if request.method in permissions.SAFE_METHODS or role == 'ADMIN':
                 return True
-            return action in ('change_status', 'concluir_sdp', 'informar_sei', 'informar_empenho')
+            return action in (
+                'change_status', 'concluir_sdp', 'informar_sei', 'informar_empenho',
+                'numero_sv_sdp', 'resultado_sdp',
+            )
 
         # Dono da solicitação: acesso total (edição controlada pelo status na view)
         if obj.requester_id == profile.id:

@@ -635,6 +635,35 @@ def _motivo(grupo, frase):
     )
 
 
+def submeter_restante_do_grupo(travel, profile):
+    """Enviar um viajante do grupo também envia os colegas que ainda estão em rascunho."""
+    membro = membro_de(travel)
+    if membro is None:
+        return
+    from .fila_sdp import aprovacao_no_sdp
+    from .models import TravelAuthorization
+    from .servicos import OrcamentoInsuficiente, iniciar_fluxo, reservar
+    for outro in membro.grupo.membros.exclude(pk=membro.pk).select_related('travel_request'):
+        viagem = outro.travel_request
+        if not viagem.can_be_submitted:
+            continue
+        aviso = preparar_envio(viagem)
+        try:
+            reservar(viagem, profile)
+        except OrcamentoInsuficiente:
+            if not (aviso and aviso.get('modo') == 'alertar'):
+                raise
+        viagem.submit()
+        if not aprovacao_no_sdp():
+            iniciar_fluxo(viagem)
+            TravelAuthorization.objects.create(
+                travel_request=viagem,
+                authorizer=viagem.requester.supervisor or viagem.requester,
+                authorization_level=1,
+                decision=TravelAuthorization.DecisionChoices.PENDING,
+            )
+
+
 def avisar_logistica(grupo, frase, marcador):
     """E-mail configurável. Não envia quando o SMTP não está configurado."""
     from apps.notifications.servico import disparar, garantir_avisos_padrao, smtp_configurado

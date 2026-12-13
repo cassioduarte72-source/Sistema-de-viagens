@@ -64,7 +64,10 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
     permission_classes = [IsAuthenticated, TravelRequestPermission]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = TravelRequestFilter
-    search_fields = ['request_number', 'requester__full_name', 'destination__city', 'objective']
+    search_fields = [
+        'request_number', 'requester__full_name', 'destination__city', 'objective',
+        'numero_sv_sdp',
+    ]
     ordering_fields = ['created_at', 'departure_date', 'status', 'estimated_daily_total']
     ordering = ['-created_at']
 
@@ -116,6 +119,7 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        from .fila_sdp import aprovacao_no_sdp
         from .servicos import OrcamentoInsuficiente, adiantamentos_em_aberto, iniciar_fluxo, reservar
         if adiantamentos_em_aberto(request.user.profile) >= 3:
             return Response(
@@ -136,16 +140,18 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
                     if not (aviso_saldo and aviso_saldo.get('modo') == 'alertar'):
                         raise
                 travel_request.submit()
-                iniciar_fluxo(travel_request)
-
-                # Cria registro de autorização pendente para o supervisor
-                # (compatível com a tela antiga de autorização eletrônica).
-                TravelAuthorization.objects.create(
-                    travel_request=travel_request,
-                    authorizer=travel_request.requester.supervisor or travel_request.requester,
-                    authorization_level=1,
-                    decision=TravelAuthorization.DecisionChoices.PENDING,
-                )
+                from .grupo_servico import submeter_restante_do_grupo
+                submeter_restante_do_grupo(travel_request, request.user.profile)
+                # Modo ligado: a aprovação é no SDP. A fila da logística recebe
+                # a viagem agora, sem abrir chefia nem ordenador no SAGU.
+                if not aprovacao_no_sdp():
+                    iniciar_fluxo(travel_request)
+                    TravelAuthorization.objects.create(
+                        travel_request=travel_request,
+                        authorizer=travel_request.requester.supervisor or travel_request.requester,
+                        authorization_level=1,
+                        decision=TravelAuthorization.DecisionChoices.PENDING,
+                    )
         except OrcamentoInsuficiente as exc:
             return Response(
                 {
@@ -175,8 +181,7 @@ class TravelRequestViewSet(TravelRequestSaguActionsMixin, WizardActionsMixin, vi
             ):
                 req.send_to_slt()
 
-        # Notifica supervisor de forma assíncrona (não bloqueia a resposta)
-        if travel_request.requester.supervisor:
+        if not aprovacao_no_sdp() and travel_request.requester.supervisor:
             notify_approval_required.delay(str(travel_request.id))
 
         dados = TravelRequestDetailSerializer(travel_request, context={'request': request}).data

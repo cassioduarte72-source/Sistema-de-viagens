@@ -7,6 +7,8 @@ em português do Brasil.
 A análise do que já existia está em [docs/ANALISE_ATUAL.md](docs/ANALISE_ATUAL.md).
 As regras (decreto, SAGU e o que ainda falta do SDP) estão em
 [docs/REQUISITOS.md](docs/REQUISITOS.md).
+O preenchimento da tela Nova SV do SDP usa o botão Preencher SV.
+O passo a passo está em [docs/preenchimento-sdp.md](docs/preenchimento-sdp.md).
 
 ## Como rodar localmente (sem Docker)
 

@@ -22,6 +22,107 @@ from .sdp_servico import (
 class SdpViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
 
+    @action(detail=False, methods=['get', 'put'], url_path='mapa-rotulos')
+    def mapa_rotulos(self, request):
+        from .sdp_preenchimento import resposta_mapa, salvar_mapa_rotulos
+        if request.method == 'PUT':
+            if request.user.profile.profile_role not in ('ADMIN', 'FINANCE'):
+                return Response(
+                    {'detail': 'Acesso restrito à configuração.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            try:
+                salvar_mapa_rotulos(request.data.get('mapa'))
+            except ValueError as exc:
+                return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(resposta_mapa())
+
+    @action(detail=False, methods=['post'], url_path='restaurar-mapa-rotulos')
+    def restaurar_mapa(self, request):
+        from .sdp_preenchimento import resposta_mapa, restaurar_mapa_rotulos
+        if request.user.profile.profile_role not in ('ADMIN', 'FINANCE'):
+            return Response(
+                {'detail': 'Acesso restrito à configuração.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        restaurar_mapa_rotulos()
+        return Response(resposta_mapa())
+
+    @action(detail=False, methods=['get', 'put'], url_path='modo-aprovacao')
+    def modo_aprovacao(self, request):
+        from .fila_sdp import definir_modo, modo_publico
+        if request.method == 'PUT':
+            if request.user.profile.profile_role not in ('ADMIN', 'FINANCE'):
+                return Response(
+                    {'detail': 'Acesso restrito à configuração.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            dados = request.data or {}
+            definir_modo(
+                bool(dados.get('aprovacao_no_sdp', True)),
+                bool(dados.get('solicitante_copia_sdp', False)),
+                dados.get('quem_envia_sdp'),
+            )
+        return Response(modo_publico())
+
+    @action(detail=False, methods=['get', 'put'], url_path='meios-transporte')
+    def meios_transporte(self, request):
+        from .meios_sdp import definir_rotulos, opcoes_meio, PADRAO
+        if request.method == 'PUT':
+            if request.user.profile.profile_role not in ('ADMIN', 'FINANCE'):
+                return Response(
+                    {'detail': 'Acesso restrito à configuração.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            try:
+                opcoes = definir_rotulos(request.data.get('rotulos') or {})
+            except ValueError as exc:
+                return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            opcoes = opcoes_meio()
+        return Response({
+            'meios': opcoes,
+            'padrao': [{'value': codigo, 'label': rotulo} for codigo, rotulo in PADRAO],
+        })
+
+    @action(detail=False, methods=['get'], url_path='fila-envio')
+    def fila_envio(self, request):
+        from .fila_sdp import PAPEL_LOGISTICA, consultar_fila, modo_publico
+        if request.user.profile.profile_role not in PAPEL_LOGISTICA:
+            return Response(
+                {'detail': 'A fila é da logística.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        linhas = consultar_fila(
+            unidade=request.query_params.get('unidade') or '',
+            inicio=request.query_params.get('inicio') or '',
+            fim=request.query_params.get('fim') or '',
+            situacao=request.query_params.get('situacao') or 'na_fila',
+        )
+        return Response({'modo': modo_publico(), 'linhas': linhas})
+
+    @action(detail=False, methods=['post'], url_path='registrar-fila')
+    def registrar_fila(self, request):
+        from .fila_sdp import PAPEL_LOGISTICA, registrar_linha
+        if request.user.profile.profile_role not in PAPEL_LOGISTICA:
+            return Response(
+                {'detail': 'A fila é da logística.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            travel, numero = registrar_linha(
+                request.data.get('linha') or '',
+                request.data.get('texto') or request.data.get('numero') or '',
+                request.user.profile,
+            )
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'numero_sv': numero,
+            'status': travel.status,
+            'viagem_id': str(travel.id),
+        })
+
     @action(detail=False, methods=['get'], url_path='fases')
     def fases(self, request):
         return Response([{'codigo': k, 'rotulo': v} for k, v in ROTULOS_SV.items()])
